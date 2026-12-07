@@ -66,7 +66,7 @@ java -version && mvn -version
 
 ### 2. 密钥
 
-**密钥只放机器上，不进仓库、不进 jar。** 启动前用 `app.env` 提供；
+密钥放在部署机器的 `app.env`，启动时读取；仓库与 jar 内只有 `app.env.example` 模板。
 文件与进程环境变量均缺失时，服务拒绝启动。
 
 ```bash
@@ -151,7 +151,7 @@ CREATE DATABASE mydb DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 ```
 shadow-flow-parent      聚合 pom
-├── shadow-flow-notify  通知 SDK：通道 / 目标解析 / 时段闸门，不含业务词
+├── shadow-flow-notify  通知 SDK：通道 / 目标解析 / 时段闸门
 └── shadow-flow-biz     Web 服务与页面，产物 shadow-flow-biz.jar
 ```
 
@@ -205,7 +205,7 @@ node scripts/check_inline_js.js shadow-flow-biz/src/main/resources/static
 ```
 
 发布由 `sh/remote.sh` 完成：停旧 → 备份 → 换 jar → 启动 → 探活。
-本地快发脚本在 `.idea/scripts/deploy_local.py`（不入库），线上凭据从 `sh/deploy.env` 读。
+本地快发脚本在 `.idea/scripts/deploy_local.py`（gitignore），线上凭据从 `sh/deploy.env` 读。
 
 提交前自检密钥：
 
