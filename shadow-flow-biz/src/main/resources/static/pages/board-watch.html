@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script>try{var t=localStorage.getItem("shadowflow_theme")||localStorage.getItem("jn_theme");if(t!=="light"&&t!=="dark"){var h=new Date().getHours();t=(h>=6&&h<18)?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+    <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+    <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+    <title>板块监控</title>
+    <link rel="stylesheet" href="/css/common.css?v=20261027d">
+    <link rel="stylesheet" href="/css/watch.css?v=20261011e">
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="/">影流数据</a>
+    <nav class="nav" id="nav"></nav>
+</header>
+
+<main class="container">
+    <div id="msgBox" class="msg"></div>
+
+    <section class="panel" id="denyPanel" style="display:none">
+        <h2>板块监控</h2>
+        <div class="msg msg-err" style="display:block" id="denyMsg"></div>
+    </section>
+
+    <div id="cfgPanel" style="display:none">
+
+        <!-- ============ 页头：标题 + 实时摘要 + 动作 ============ -->
+        <div class="whead">
+            <div class="whead-l">
+                <h1 class="whead-t">板块监控</h1>
+                <div class="wsum" id="wsum"></div>
+            </div>
+            <div class="whead-r">
+                <button class="btn-ghost" onclick="reload()">重新载入</button>
+                <button onclick="save()" id="btnSave">保存</button>
+            </div>
+        </div>
+
+        <div class="wgrid">
+
+            <!-- ① 运行 -->
+            <section class="wcard wcard-q">
+                <header class="wcard-hd">
+                    <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg></span>
+                    <h2>运行</h2>
+                </header>
+                <div class="wcard-bd">
+                    <label class="sw">
+                        <input type="checkbox" id="fEnabled">
+                        <span class="sw-track" aria-hidden="true"></span>
+                        <span class="sw-txt">板块监控</span>
+                    </label>
+                    <div class="field">
+                        <label for="fInterval">检查间隔</label>
+                        <div class="unit-input">
+                            <input type="number" id="fInterval" min="3" max="3600" step="1" inputmode="numeric">
+                            <span class="unit">秒</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ② 异动判定 -->
+            <section class="wcard wcard-q">
+                <header class="wcard-hd">
+                    <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l4-6 4 3 4-7 3 4"/><path d="M3 21h18"/></svg></span>
+                    <h2>异动判定</h2>
+                </header>
+                <div class="wcard-bd">
+                    <div class="field">
+                        <label for="fSpeedPercent">1 分钟涨/跌速 ≥<span class="hint-q" tabindex="0" role="button" aria-label="涨速阈值说明">?<span class="hint-box">板块内个股的 1 分钟涨速或跌速达到该值，凑够下面的只数就推板块异动。<span class="hint-li">涨停/跌停、炸板线（板幅 −2 个点）是固定口径，不在这里配置。</span></span></span></label>
+                        <div class="unit-input">
+                            <input type="number" id="fSpeedPercent" min="0.1" max="20" step="0.1" inputmode="decimal">
+                            <span class="unit">%</span>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="fSpeedCount">最少只数</label>
+                        <div class="unit-input">
+                            <input type="number" id="fSpeedCount" min="2" max="10" step="1" inputmode="numeric">
+                            <span class="unit">只</span>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="fCooldown">同类通知冷却</label>
+                        <div class="unit-input">
+                            <input type="number" id="fCooldown" min="1" max="60" step="1" inputmode="numeric">
+                            <span class="unit">分钟</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ③ 板块 -->
+            <section class="wcard wcard-f">
+                <header class="wcard-hd">
+                    <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+                    <h2>板块</h2>
+                    <span class="wcard-note" id="boardCount"></span>
+                </header>
+                <div class="wcard-bd">
+                    <div id="boardBox"></div>
+                    <button type="button" class="btn-ghost btn-sm" onclick="addBoard()">
+                        <span aria-hidden="true">＋</span> 添加板块
+                    </button>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- 未保存时的浮动操作条 -->
+        <div class="save-bar" id="saveBar">
+            <span class="save-bar-txt"><i class="dot" aria-hidden="true"></i>有未保存的更改</span>
+            <button class="btn-ghost" onclick="reload()">放弃</button>
+            <button onclick="save()">保存</button>
+        </div>
+
+    </div>
+</main>
+
+<script src="/js/common.js?v=20261104a"></script>
+<script src="/js/stock-picker.js?v=20261011e"></script>
+<script>
+    let cfg = null;
+    /** 表单是否有未保存的改动：只影响底部操作条的显隐与摘要刷新 */
+    let dirty = false;
+
+    function showDeny(text) {
+        document.getElementById('denyMsg').textContent = text;
+        document.getElementById('denyPanel').style.display = '';
+        document.getElementById('cfgPanel').style.display = 'none';
+    }
+
+    function setDirty(v) {
+        dirty = v;
+        document.getElementById('saveBar').classList.toggle('show', v);
+    }
+
+    async function reload() {
+        const r = await api('/api/admin/board-watch/config', {method: 'GET'});
+        if (!r || !r.success) {
+            showDeny('板块监控配置读取失败，只有超管能进出本页。');
+            return;
+        }
+        cfg = r.data;
+        document.getElementById('denyPanel').style.display = 'none';
+        document.getElementById('cfgPanel').style.display = '';
+        render();
+    }
+
+    function render() {
+        document.getElementById('fEnabled').checked = !!cfg.enabled;
+        document.getElementById('fInterval').value = cfg.intervalSeconds;
+        document.getElementById('fSpeedPercent').value = cfg.speedPercent;
+        document.getElementById('fSpeedCount').value = cfg.speedMinCount;
+        document.getElementById('fCooldown').value = cfg.cooldownMinutes;
+        renderBoards(cfg.boards || []);
+        setDirty(false);
+        updateSummary();
+    }
+
+    function renderBoards(boards) {
+        const box = document.getElementById('boardBox');
+        box.innerHTML = '';
+        if (!boards.length) {
+            addBoardCard('', []);
+        } else {
+            boards.forEach(b => addBoardCard(b.name, b.stocks || []));
+        }
+    }
+
+    function addBoard() {
+        addBoardCard('', []);
+        setDirty(true);
+        updateSummary();
+    }
+
+    /** 一张板块卡 = 板块名 + 选股器 + 数量徽标 + 删除按钮；选股器引用挂在 card.__picker 上 */
+    function addBoardCard(name, stocks) {
+        const box = document.getElementById('boardBox');
+        const limits = (cfg && cfg.limits) || {};
+        const maxB = limits.maxBoards || 20;
+        if (box.children.length >= maxB) {
+            toast('最多 ' + maxB + ' 个板块', 'err');
+            return;
+        }
+        const card = document.createElement('section');
+        card.className = 'wcard board-card';
+        card.innerHTML =
+            '<header class="wcard-hd">'
+            + '<span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>'
+            + '<input type="text" class="board-name" maxlength="' + (limits.maxNameLen || 12) + '" placeholder="板块名（如：AI算力）" value="' + esc(name || '') + '" aria-label="板块名">'
+            + '<span class="wcard-note board-count"></span>'
+            + '<button type="button" class="btn-ghost board-del" aria-label="删除该板块">'
+            + '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+            + '</button>'
+            + '</header>'
+            + '<div class="wcard-bd"><div class="board-picker"></div></div>';
+        card.querySelector('.board-del').addEventListener('click', () => {
+            card.remove();
+            setDirty(true);
+            updateSummary();
+        });
+        const picker = createStockPicker(card.querySelector('.board-picker'), {
+            multiple: true,
+            gridColumns: 4,
+            onChange: () => {
+                updateBoardCount(card);
+                setDirty(true);
+                updateSummary();
+            }
+        });
+        picker.setItems(stocks);
+        card.__picker = picker;
+        box.appendChild(card);
+        updateBoardCount(card);
+    }
+
+    /**
+     * 数量徽标：2-6 只才算达标。
+     *
+     * <p>不达标<b>不是保存错误</b> —— 需求就是"数量不在范围的板块忽略、补齐后自动开始"，
+     * 徽标只提示现状，保存照常放行。
+     */
+    function updateBoardCount(card) {
+        const n = card.__picker ? card.__picker.getItems().length : 0;
+        const badge = card.querySelector('.board-count');
+        const ok = n >= 2 && n <= 6;
+        badge.textContent = '已选 ' + n + ' / 2-6' + (ok ? '' : '（该板块暂不监控）');
+        badge.style.color = ok ? '' : '#E02020';
+        return ok;
+    }
+
+    /** 收集板块：板块名必填且不重复；个股数量不在这里拦（见 updateBoardCount） */
+    function collectBoards() {
+        const cards = document.querySelectorAll('#boardBox .board-card');
+        const out = [];
+        const names = [];
+        for (const card of cards) {
+            const name = card.querySelector('.board-name').value.trim();
+            if (!name) {
+                toast('板块名不能为空', 'err');
+                return null;
+            }
+            if (names.indexOf(name) >= 0) {
+                toast('板块名「' + name + '」重复', 'err');
+                return null;
+            }
+            names.push(name);
+            out.push({name: name, stocks: card.__picker.getItems()});
+        }
+        return out;
+    }
+
+    /** 页头摘要：始终读表单当前值，改动时立刻反映 */
+    function updateSummary() {
+        const box = document.getElementById('wsum');
+        const on = document.getElementById('fEnabled').checked;
+        const interval = parseInt(document.getElementById('fInterval').value, 10) || 0;
+        const cards = document.querySelectorAll('#boardBox .board-card');
+        let live = 0;
+        let total = 0;
+        cards.forEach(card => {
+            const n = card.__picker ? card.__picker.getItems().length : 0;
+            total += n;
+            if (n >= 2 && n <= 6) {
+                live++;
+            }
+        });
+        document.getElementById('boardCount').textContent =
+            cards.length + ' 个板块，' + live + ' 个监控中，' + total + ' 只标的';
+        box.innerHTML =
+            '<span class="wchip ' + (on ? 'on' : 'off') + '"><i class="dot"></i>' + (on ? '运行中' : '已停用') + '</span>'
+            + '<span class="wchip">每 ' + (interval || '—') + ' 秒一轮</span>'
+            + '<span class="wchip">' + cards.length + ' 个板块 / ' + total + ' 只标的</span>';
+    }
+
+    /** 保存中：挡住连点，避免同一份配置被并发提交 */
+    let saving = false;
+
+    async function save() {
+        if (saving) {
+            return;
+        }
+        const limits = (cfg && cfg.limits) || {};
+        const interval = parseInt(document.getElementById('fInterval').value, 10);
+        if (!interval || interval < (limits.minInterval || 3) || interval > (limits.maxInterval || 3600)) {
+            return toast('检查间隔需要在 ' + (limits.minInterval || 3) + ' ~ ' + (limits.maxInterval || 3600) + ' 秒之间', 'err');
+        }
+        const sp = parseFloat(document.getElementById('fSpeedPercent').value);
+        if (isNaN(sp) || sp < (limits.minSpeedPercent || 0.1) || sp > (limits.maxSpeedPercent || 20)) {
+            return toast('涨速阈值需要在 ' + (limits.minSpeedPercent || 0.1) + ' ~ ' + (limits.maxSpeedPercent || 20) + ' % 之间', 'err');
+        }
+        const sc = parseInt(document.getElementById('fSpeedCount').value, 10);
+        if (!sc || sc < (limits.minSpeedCount || 2) || sc > (limits.maxSpeedCount || 10)) {
+            return toast('最少只数需要在 ' + (limits.minSpeedCount || 2) + ' ~ ' + (limits.maxSpeedCount || 10) + ' 只之间', 'err');
+        }
+        const cd = parseInt(document.getElementById('fCooldown').value, 10);
+        if (!cd || cd < (limits.minCooldown || 1) || cd > (limits.maxCooldown || 60)) {
+            return toast('冷却时间需要在 ' + (limits.minCooldown || 1) + ' ~ ' + (limits.maxCooldown || 60) + ' 分钟之间', 'err');
+        }
+        const boards = collectBoards();
+        if (!boards) {
+            return;
+        }
+        const bad = boards.filter(b => b.stocks.length < (limits.minBoardStocks || 2)
+            || b.stocks.length > (limits.maxBoardStocks || 6)).length;
+        if (bad) {
+            toast(bad + ' 个板块数量不在 2-6 只，保存后将不参与监控（补齐后自动开始）', 'info');
+        }
+        saving = true;
+        let r;
+        try {
+            r = await api('/api/admin/board-watch/config', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    enabled: document.getElementById('fEnabled').checked,
+                    intervalSeconds: interval,
+                    speedPercent: sp,
+                    speedMinCount: sc,
+                    cooldownMinutes: cd,
+                    boards: boards
+                })
+            });
+        } finally {
+            saving = false;
+        }
+        if (!r || !r.success) {
+            return;
+        }
+        // 保存成功只更新本地配置，不能用服务端快照重刷整个表单：
+        // 请求往返期间用户可能又改了名单，重刷会把这段编辑悄悄回滚（盯盘页踩过的坑）
+        cfg = r.data;
+        setDirty(false);
+        updateSummary();
+        toast('已保存：' + boards.length + ' 个板块，每 ' + cfg.intervalSeconds + ' 秒一轮', 'ok');
+    }
+
+    // 表单任何改动都冒到 cfgPanel：标脏 + 刷新摘要
+    document.getElementById('cfgPanel').addEventListener('input', onFormChanged);
+    document.getElementById('cfgPanel').addEventListener('change', onFormChanged);
+
+    function onFormChanged(e) {
+        // 底下操作条自己的按钮不参与
+        if (e.target.closest('.save-bar')) {
+            return;
+        }
+        setDirty(true);
+        updateSummary();
+    }
+
+    (async function init() {
+        await loadMode();
+        if (!(await requireLogin())) {
+            return;
+        }
+        // 板块监控是系统级配置，只有超管能配置
+        if (!isAdmin()) {
+            showDeny('只有超管能配置板块监控，当前账号是 ' + (ME.user && ME.user.username) + '。');
+            return;
+        }
+        await reload();
+    })();
+</script>
+</body>
+</html>

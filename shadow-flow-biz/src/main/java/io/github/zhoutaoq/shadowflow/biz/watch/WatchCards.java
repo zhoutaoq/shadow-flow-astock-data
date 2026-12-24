@@ -2,6 +2,9 @@ package io.github.zhoutaoq.shadowflow.biz.watch;
 
 import io.github.zhoutaoq.shadowflow.notify.support.NotifyText;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 /**
  * 盯盘推送消息的<b>卡片排版</b>（v1.6.3 起，v1.6.4 改整卡染色 + 整卡跳转）：
  * 把一次告警渲染成钉钉卡片的正文。
@@ -199,6 +202,94 @@ public final class WatchCards {
                 .append(paint(todayPct == null ? FLAT : color,
                         "（涨跌幅 " + pctWord(todayPct) + "）")).append(BR);
         return sb.toString();
+    }
+
+    /* ============ 板块异动（BoardWatchTask 专用） ============ */
+
+    /**
+     * 板块异动卡片：板块里有票刚封上涨停 / 跌停板。
+     *
+     * <p>整卡方向取占多的那一侧（涨跌停并存时涨优先，口径在调用方）；
+     * 正文除了封板清单，还附<b>全板块个股行情行</b> —— 需求要求"说明具体个股涨跌情况"，
+     * 板块维度的通知只给触发行看不到全貌。
+     *
+     * @param summaryText 卡片标题里的量词短语（如「2 只涨停」「3 只封板」）
+     * @param sealedText  封板清单行（「刚封涨停：名称(代码)、…」），由调用方拼好
+     */
+    public static String boardLimit(String board, boolean up, String summaryText,
+                                    String sealedText, List<String> boardLines) {
+        String color = up ? UP : DOWN;
+        String dot = up ? UP_DOT : DOWN_DOT;
+        StringBuilder sb = new StringBuilder();
+        sb.append(head(color, dot + " " + board + " 板块异动：" + summaryText)).append("\n\n");
+        sb.append(paint(color, sealedText)).append(BR);
+        appendBoard(sb, color, boardLines);
+        return sb.toString();
+    }
+
+    /** 板块异动卡片：板块内凑够只数的个股 1 分钟涨/跌速超过阈值，逐只一行涨速 */
+    public static String boardSpeed(String board, boolean up, int hitCount,
+                                    String percentText, List<String> hitLines) {
+        String color = up ? UP : DOWN;
+        StringBuilder sb = new StringBuilder();
+        sb.append(head(color, (up ? UP_TRI : DOWN_TRI) + " " + board + " 板块异动："
+                + hitCount + " 只 1 分钟涨速超 " + percentText + "%")).append("\n\n");
+        for (String line : hitLines) {
+            sb.append(line).append(BR);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 板块异动卡片：板块里有票炸板且回落/拉升超线。
+     *
+     * <p>涨停炸是回落、跌停炸是回升，同一张卡里两种都可能出现 —— 没有单一方向可言，
+     * 整卡退中性灰（与「打开板」同一口径），方向由各行自己带。
+     */
+    public static String boardBreak(String board, List<String> breakLines) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(head(FLAT, OPEN_DOT + " " + board + " 板块异动：炸板")).append("\n\n");
+        for (String line : breakLines) {
+            sb.append(line).append(BR);
+        }
+        return sb.toString();
+    }
+
+    /** 板块全景小节：逐只一行行情；没票（全停牌）时整段省略 */
+    private static void appendBoard(StringBuilder sb, String color, List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        sb.append(paint(color, "板块全景（" + lines.size() + " 只）：")).append(BR);
+        for (String line : lines) {
+            sb.append(line).append(BR);
+        }
+    }
+
+    /** 一行个股行情：名称(代码) 现价 涨跌幅，按涨跌幅符号染色，缺值退灰 */
+    public static String quoteLine(String name, String code, String priceText, String pctText) {
+        String color = FLAT;
+        if (pctText != null && !pctText.trim().isEmpty()) {
+            try {
+                color = new BigDecimal(pctText.trim()).signum() >= 0 ? UP : DOWN;
+            } catch (NumberFormatException ignore) {
+                // 涨跌幅不是数字就不知道方向，退灰不标色
+            }
+        }
+        String dot = FLAT.equals(color) ? FLAT_DOT : (UP.equals(color) ? UP_TRI : DOWN_TRI);
+        return paint(color, dot + " " + name + "(" + code + ") "
+                + (priceText == null ? "—" : priceText + " 元")
+                + "（涨跌幅 " + pctWord(pctText) + "）");
+    }
+
+    /** 一行命中明细：名称(代码) + 指标文本，按方向染色（涨速/跌速行用） */
+    public static String hitLine(String name, String code, String detail, boolean up) {
+        return paint(up ? UP : DOWN, (up ? UP_TRI : DOWN_TRI) + " " + name + "(" + code + ")：" + detail);
+    }
+
+    /** 一行中性明细：开板/炸板这类没有方向的事件行（同「打开板」的退灰口径） */
+    public static String neutralLine(String name, String code, String detail) {
+        return paint(FLAT, OPEN_DOT + " " + name + "(" + code + ")：" + detail);
     }
 
     /**

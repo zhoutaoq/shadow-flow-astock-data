@@ -1450,6 +1450,7 @@ const NAV_ITEMS = [
         key: 'admin', text: '系统管理', admin: true, children: [
             {key: 'system', text: '系统配置', href: '/pages/system.html'},
             {key: 'push', text: '钉钉推送', href: '/pages/push.html'},
+            {key: 'board-watch', text: '板块监控', href: '/pages/board-watch.html'},
             {key: 'users', text: '用户管理', href: '/pages/users.html'},
             // 超管按用户查看账户与持仓（只读，卡片展示），不用代理登录
             {key: 'admin-accounts', text: '账户管理', href: '/pages/admin-accounts.html'},

@@ -74,6 +74,8 @@ public class MenuConfigService {
             new BuiltIn("admin", "系统管理", null, Arrays.asList(
                     new BuiltIn("system", "系统配置", "/pages/system.html"),
                     new BuiltIn("push", "钉钉推送", "/pages/push.html"),
+                    // 板块异动监控：系统级单份配置，与盯盘（每人一份）是两条独立链路
+                    new BuiltIn("board-watch", "板块监控", "/pages/board-watch.html"),
                     new BuiltIn("users", "用户管理", "/pages/users.html"),
                     // v1.7.9：超管按用户查看账户与持仓，只读、卡片展示，不用代理登录
                     new BuiltIn("admin-accounts", "账户管理", "/pages/admin-accounts.html"),
