@@ -42,6 +42,7 @@ public class WatchScheduler {
     private static final Logger log = LoggerFactory.getLogger(WatchScheduler.class);
 
     private final WatchConfigStore store;
+    private final BoardWatchStore boardStore;
     private final PriceWatchTask task;
     private final ScheduledExecutorService exec;
 
@@ -53,8 +54,9 @@ public class WatchScheduler {
     /** 是否已经排过至少一次（首次 apply 必须真的排） */
     private volatile boolean applied;
 
-    public WatchScheduler(WatchConfigStore store, PriceWatchTask task) {
+    public WatchScheduler(WatchConfigStore store, BoardWatchStore boardStore, PriceWatchTask task) {
         this.store = store;
+        this.boardStore = boardStore;
         this.task = task;
         ThreadFactory factory = new ThreadFactory() {
             private final AtomicInteger seq = new AtomicInteger();
@@ -73,6 +75,7 @@ public class WatchScheduler {
     @PostConstruct
     public void start() {
         store.addListener((userId, settings) -> apply());
+        boardStore.addListener(settings -> apply());
         apply();
     }
 
@@ -90,7 +93,8 @@ public class WatchScheduler {
      * 由每轮现读兜住，不重排才能保证「保存配置」不会打断正在走的这一轮节奏。
      */
     public synchronized void apply() {
-        boolean enabled = store.anyEnabled();
+        // 板块监控与盯盘共用节拍：没人开盯盘但板块监控开着时，调度同样不能停
+        boolean enabled = store.anyEnabled() || boardStore.snapshot().isEnabled();
         long seconds = Math.max(1, store.baseIntervalSeconds());
 
         if (applied && enabled == appliedEnabled && seconds == appliedInterval) {

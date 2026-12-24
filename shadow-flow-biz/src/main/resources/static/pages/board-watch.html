@@ -52,13 +52,6 @@
                         <span class="sw-track" aria-hidden="true"></span>
                         <span class="sw-txt">板块监控</span>
                     </label>
-                    <div class="field">
-                        <label for="fInterval">检查间隔</label>
-                        <div class="unit-input">
-                            <input type="number" id="fInterval" min="3" max="3600" step="1" inputmode="numeric">
-                            <span class="unit">秒</span>
-                        </div>
-                    </div>
                 </div>
             </section>
 
@@ -120,7 +113,7 @@
     </div>
 </main>
 
-<script src="/js/common.js?v=20261104a"></script>
+<script src="/js/common.js?v=20261224a"></script>
 <script src="/js/stock-picker.js?v=20261011e"></script>
 <script>
     let cfg = null;
@@ -152,7 +145,6 @@
 
     function render() {
         document.getElementById('fEnabled').checked = !!cfg.enabled;
-        document.getElementById('fInterval').value = cfg.intervalSeconds;
         document.getElementById('fSpeedPercent').value = cfg.speedPercent;
         document.getElementById('fSpeedCount').value = cfg.speedMinCount;
         document.getElementById('fCooldown').value = cfg.cooldownMinutes;
@@ -258,7 +250,6 @@
     function updateSummary() {
         const box = document.getElementById('wsum');
         const on = document.getElementById('fEnabled').checked;
-        const interval = parseInt(document.getElementById('fInterval').value, 10) || 0;
         const cards = document.querySelectorAll('#boardBox .board-card');
         let live = 0;
         let total = 0;
@@ -273,7 +264,6 @@
             cards.length + ' 个板块，' + live + ' 个监控中，' + total + ' 只标的';
         box.innerHTML =
             '<span class="wchip ' + (on ? 'on' : 'off') + '"><i class="dot"></i>' + (on ? '运行中' : '已停用') + '</span>'
-            + '<span class="wchip">每 ' + (interval || '—') + ' 秒一轮</span>'
             + '<span class="wchip">' + cards.length + ' 个板块 / ' + total + ' 只标的</span>';
     }
 
@@ -285,10 +275,6 @@
             return;
         }
         const limits = (cfg && cfg.limits) || {};
-        const interval = parseInt(document.getElementById('fInterval').value, 10);
-        if (!interval || interval < (limits.minInterval || 3) || interval > (limits.maxInterval || 3600)) {
-            return toast('检查间隔需要在 ' + (limits.minInterval || 3) + ' ~ ' + (limits.maxInterval || 3600) + ' 秒之间', 'err');
-        }
         const sp = parseFloat(document.getElementById('fSpeedPercent').value);
         if (isNaN(sp) || sp < (limits.minSpeedPercent || 0.1) || sp > (limits.maxSpeedPercent || 20)) {
             return toast('涨速阈值需要在 ' + (limits.minSpeedPercent || 0.1) + ' ~ ' + (limits.maxSpeedPercent || 20) + ' % 之间', 'err');
@@ -317,7 +303,6 @@
                 method: 'PUT',
                 body: JSON.stringify({
                     enabled: document.getElementById('fEnabled').checked,
-                    intervalSeconds: interval,
                     speedPercent: sp,
                     speedMinCount: sc,
                     cooldownMinutes: cd,
@@ -335,7 +320,7 @@
         cfg = r.data;
         setDirty(false);
         updateSummary();
-        toast('已保存：' + boards.length + ' 个板块，每 ' + cfg.intervalSeconds + ' 秒一轮', 'ok');
+        toast('已保存：' + boards.length + ' 个板块', 'ok');
     }
 
     // 表单任何改动都冒到 cfgPanel：标脏 + 刷新摘要

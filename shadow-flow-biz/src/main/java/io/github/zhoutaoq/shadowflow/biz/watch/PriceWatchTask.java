@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,8 @@ public class PriceWatchTask {
     private final NotifyService notify;
     /** 行情跳转链接来源：系统配置页维护的站外目标（百度股市通 / 雪球） */
     private final StockLinkService stockLinks;
+    /** 板块监控处理器：与个股规则共用本拍拉到的行情 */
+    private final BoardWatchTask boardWatchTask;
     private final ExecutorService executor;
 
     /** "用户id|代码" → 历史价格采样（按时间升序）：同一个人盯同一只才有共同基线 */
@@ -86,12 +89,14 @@ public class PriceWatchTask {
                           SinaQuoteClient quoteClient,
                           NotifyService notify,
                           StockLinkService stockLinks,
+                          BoardWatchTask boardWatchTask,
                           @Qualifier("watchExecutor") ExecutorService watchExecutor) {
         this.props = props;
         this.store = store;
         this.quoteClient = quoteClient;
         this.notify = notify;
         this.stockLinks = stockLinks;
+        this.boardWatchTask = boardWatchTask;
         this.executor = watchExecutor;
     }
 
@@ -176,17 +181,16 @@ public class PriceWatchTask {
     }
 
     /**
-     * 一次基础节拍：把所有「到点了」的用户各跑一轮。
+     * 一次基础节拍：把所有「到点了」的用户各跑一轮，再把本拍拉到的行情分发给板块监控处理器。
      *
      * <p>名单 / 规则 / 间隔 / 机器人都在 {@link Ctx} 里按用户取好，调度由 {@link WatchScheduler} 负责。
-     * 某个用户抛异常只记日志，不影响这一拍里的其它用户。
+     * 某个用户抛异常只记日志，不影响这一拍里的其它用户与板块监控。
      */
     public void runOnce() {
         List<Long> uids = store.activeUserIds();
-        if (uids.isEmpty()) {
-            return;
-        }
         long now = System.currentTimeMillis();
+        // 同一拍内拉到的行情按代码共享给板块监控，避免重复请求新浪
+        Map<String, Quote> quotes = new HashMap<>();
         for (long userId : uids) {
             long intervalMs = Math.max(1, store.intervalOf(userId)) * 1000L;
             Long last = lastRunMs.get(userId);
@@ -195,15 +199,20 @@ public class PriceWatchTask {
             }
             lastRunMs.put(userId, now);
             try {
-                runUser(userId);
+                runUser(userId, quotes);
             } catch (Exception e) {
                 log.warn("[watch] 用户 {} 的盯盘轮次异常: {}", userId, e.getMessage());
             }
         }
+        try {
+            boardWatchTask.dispatch(quotes);
+        } catch (Exception e) {
+            log.warn("[board] 板块监控轮次异常: {}", e.getMessage());
+        }
     }
 
     /** 跑一个用户的一轮：查他的名单、比他的规则、推他的群 */
-    private void runUser(long userId) {
+    private void runUser(long userId, Map<String, Quote> quotes) {
         if (!store.enabledOf(userId)) {
             return;
         }
@@ -247,6 +256,7 @@ public class PriceWatchTask {
             if (q == null) {
                 continue;
             }
+            quotes.putIfAbsent(t.getCode(), q);
             if (check(ctx, t, q)) {
                 hit++;
             }
@@ -296,13 +306,14 @@ public class PriceWatchTask {
         long maxWindowSec = maxRuleSeconds(ctx);
         long cutoff = q.getQuoteTime() - maxWindowSec * 1000L;
         st.history.add(new Sample(q.getQuoteTime(), q.getPrice()));
-        // 采样按时间升序；trim 头部比 trim 全表扫描更便宜
+        // 采样按时间升序；trim 头部比 trim 全表扫描更便宜。
+        // 保留最后一个早于 cutoff 的采样，否则下面 findSampleBefore 会找不到基准
         int drop = 0;
         while (drop < st.history.size() && st.history.get(drop).timeMs < cutoff) {
             drop++;
         }
-        if (drop > 0) {
-            st.history.subList(0, drop).clear();
+        if (drop > 1) {
+            st.history.subList(0, drop - 1).clear();
         }
 
         boolean pushed = false;

@@ -1,5 +1,7 @@
 package io.github.zhoutaoq.shadowflow.biz.watch;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -9,17 +11,17 @@ import java.util.List;
  * <p>板块监控是<b>系统级单份</b>配置（超管在「系统管理 → 板块监控」页维护），
  * 不像盯盘那样每人一份；落盘在 {@code ./data/watch/board-watch.json}，由 {@link BoardWatchStore} 读写。
  *
+ * <p>处理频率跟随盯盘节拍，不单独配置间隔；旧配置文件里的 intervalSeconds 由 Jackson 忽略。
+ *
  * <p><b>刻意不在这里校验板块的个股数量</b>：需求是「数量不在 2-6 的板块忽略不监控，
  * 运行时补齐到范围内再实时开始」，数量过滤发生在引擎每轮读取时（见 {@link BoardWatchTask}）——
  * 配置里把不达标的板块原样保留，补齐才有"自动开始"可言，存的时候就拦掉反而做不到。
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class BoardWatchSettings {
 
-    /** 板块监控总开关：关掉后调度直接停，不再查行情 */
+    /** 板块监控总开关 */
     private boolean enabled = false;
-
-    /** 轮询间隔（秒）：每轮跑完再计下一轮 */
-    private long intervalSeconds = 10;
 
     /**
      * 「1 分钟涨速」异动的判定阈值（%，绝对值）：1 分钟涨/跌速达到它的个股凑够只数才推板块异动。
@@ -44,14 +46,6 @@ public class BoardWatchSettings {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
-    }
-
-    public long getIntervalSeconds() {
-        return intervalSeconds;
-    }
-
-    public void setIntervalSeconds(long intervalSeconds) {
-        this.intervalSeconds = intervalSeconds;
     }
 
     public double getSpeedPercent() {

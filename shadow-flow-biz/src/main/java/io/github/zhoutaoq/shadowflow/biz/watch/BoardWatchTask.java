@@ -11,8 +11,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import javax.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -25,9 +27,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 板块监控主流程：定时调度 → 并发取现价 → 每股维护封板/涨速状态 → 按板块评估三类异动 → 推系统机器人。
+ * 板块监控主流程：与盯盘共用同一节拍与行情 → 每股维护封板/涨速状态 → 按板块评估三类异动 → 推系统机器人。
  *
- * <p>与盯盘（{@link PriceWatchTask}）是两条独立链路：这里<b>只推板块维度</b>的三种异动，
+ * <p>由 {@link PriceWatchTask} 在每一拍拉到行情后调用 {@link #dispatch}，直接复用已取到的快照，
+ * 只补拉盯盘名单里没覆盖到的板块标的；这里<b>只推板块维度</b>的三种异动，
  * 不做个股维度的快速拉升/下跌推送（某用户盯盘名单里恰好含同一只票时，他的个股告警照旧走盯盘）。
  * <ul>
  *   <li><b>封板</b>：板块里有票刚封上涨停/跌停板（判定复用 {@link LimitRules}）；</li>
@@ -86,6 +89,16 @@ public class BoardWatchTask {
         this.executor = watchExecutor;
     }
 
+    /** 配置每次保存生效后，把整份配置打包推到系统机器人 */
+    @PostConstruct
+    public void init() {
+        store.addListener(this::onConfigChanged);
+    }
+
+    private void onConfigChanged(BoardWatchSettings settings) {
+        send(WatchCards.boardConfig(settings));
+    }
+
     /**
      * 一只票的运行时状态。
      *
@@ -121,7 +134,7 @@ public class BoardWatchTask {
         }
     }
 
-    /** 一次炸板事件的判定材料：当前涨跌幅、判定线、是涨停炸板（true）还是跌停炸板（false） */
+    /** 一次炸板事件的判定材料：当前涨跌幅、带符号的判定线（涨停炸为正 / 跌停炸为负）、是否涨停炸板 */
     private static class BreakEvent {
         final BigDecimal pct;
         final BigDecimal line;
@@ -152,12 +165,12 @@ public class BoardWatchTask {
     }
 
     /**
-     * 跑一轮：读配置 → 过滤达标的板块 → 并集取价 → 逐股更新状态 → 逐板块评估三类异动。
+     * 盯盘同一拍拉到行情后分发到这里：复用已有快照，只补拉板块名单里盯盘没覆盖到的标的。
      *
-     * <p>名单每轮现读，页面保存完下一轮（≤ 间隔秒）自动生效 —— 运行时增删个股、
+     * <p>名单每轮现读，页面保存完下一拍自动生效 —— 运行时增删个股、
      * 板块数量补齐到 2-6，都靠这一条，不需要任何"重载"动作。
      */
-    public void runOnce() {
+    public void dispatch(Map<String, Quote> sharedQuotes) {
         BoardWatchSettings cfg = store.snapshot();
         if (!cfg.isEnabled()) {
             return;
@@ -183,7 +196,7 @@ public class BoardWatchTask {
             return;
         }
 
-        // 同一只票配进多个板块只取价一次：LinkedHashSet 保序去重
+        // 同一只票配进多个板块只留一份，代码保序去重
         Map<String, WatchTarget> targets = new LinkedHashMap<>();
         for (BoardWatchSettings.Board b : live) {
             for (BoardWatchSettings.StockRef r : b.getStocks()) {
@@ -197,23 +210,35 @@ public class BoardWatchTask {
         }
 
         long begin = System.currentTimeMillis();
-        List<Future<Quote>> futures = new ArrayList<>(targets.size());
-        List<WatchTarget> queried = new ArrayList<>(targets.values());
-        for (WatchTarget t : queried) {
+        Map<String, Quote> quotes = new LinkedHashMap<>(
+                sharedQuotes == null ? Collections.emptyMap() : sharedQuotes);
+        List<WatchTarget> missing = new ArrayList<>();
+        for (WatchTarget t : targets.values()) {
+            if (!quotes.containsKey(t.getCode())) {
+                missing.add(t);
+            }
+        }
+        long timeoutSec = Math.max(3, Math.min(10, props.getSina().getReadTimeoutMs() / 1000 + 2));
+        List<Future<Quote>> futures = new ArrayList<>(missing.size());
+        for (WatchTarget t : missing) {
             futures.add(executor.submit(() -> quoteClient.fetch(t)));
+        }
+        for (int i = 0; i < futures.size(); i++) {
+            WatchTarget t = missing.get(i);
+            try {
+                Quote q = futures.get(i).get(timeoutSec, TimeUnit.SECONDS);
+                if (q != null) {
+                    quotes.put(t.getCode(), q);
+                }
+            } catch (Exception e) {
+                log.warn("[board] 查询超时或失败 {} {}", t, e.getMessage());
+            }
         }
 
         Round round = new Round();
-        for (int i = 0; i < futures.size(); i++) {
-            WatchTarget t = queried.get(i);
-            Quote q;
-            try {
-                q = futures.get(i).get(Math.max(1, cfg.getIntervalSeconds()), TimeUnit.SECONDS);
-            } catch (Exception e) {
-                log.warn("[board] 查询超时或失败 {} {}", t, e.getMessage());
-                continue;
-            }
+        for (WatchTarget t : targets.values()) {
             // 停牌 / 请求失败：本轮不更新该股状态；板块数量仍按配置数算，与停牌无关
+            Quote q = quotes.get(t.getCode());
             if (q == null) {
                 continue;
             }
@@ -226,8 +251,9 @@ public class BoardWatchTask {
         for (BoardWatchSettings.Board b : live) {
             pushed += evaluate(b, cfg, round, now);
         }
-        log.info("[board] 本轮 {} 个板块 {} 只标的，实际查询 {} 只，触发 {} 条，耗时 {} ms",
-                live.size(), targets.size(), round.quotes.size(), pushed, System.currentTimeMillis() - begin);
+        log.info("[board] 本轮 {} 个板块 {} 只标的（复用 {} 只、补拉 {} 只），触发 {} 条，耗时 {} ms",
+                live.size(), targets.size(), targets.size() - missing.size(), missing.size(),
+                pushed, System.currentTimeMillis() - begin);
     }
 
     /**
@@ -315,7 +341,7 @@ public class BoardWatchTask {
                 round.pulled.put(q.getCode(), new BreakEvent(pct, line, true));
             } else if (st.everLimitDown && st.limitState != LimitRules.DOWN && pct.compareTo(line.negate()) > 0) {
                 st.breakNotified = true;
-                round.pulled.put(q.getCode(), new BreakEvent(pct, line, false));
+                round.pulled.put(q.getCode(), new BreakEvent(pct, line.negate(), false));
             }
         }
 
@@ -326,14 +352,16 @@ public class BoardWatchTask {
         if (last == null || now > last.timeMs) {
             st.history.add(new Sample(now, q.getPrice()));
             long cutoff = now - SPEED_WINDOW_MS;
+            // 基准必须在 trim 之前取，否则早于 cutoff 的采样被清光、基准恒为 null
+            Sample base = findSampleBefore(st.history, cutoff);
             int drop = 0;
             while (drop < st.history.size() && st.history.get(drop).timeMs < cutoff) {
                 drop++;
             }
-            if (drop > 0) {
-                st.history.subList(0, drop).clear();
+            // 保留最后一个早于 cutoff 的采样，供下一轮继续找 60s 基准
+            if (drop > 1) {
+                st.history.subList(0, drop - 1).clear();
             }
-            Sample base = findSampleBefore(st.history, cutoff);
             if (base != null) {
                 BigDecimal speed = q.getPrice().subtract(base.price)
                         .multiply(HUNDRED)

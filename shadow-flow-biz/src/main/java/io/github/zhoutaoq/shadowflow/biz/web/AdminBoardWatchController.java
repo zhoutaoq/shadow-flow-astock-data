@@ -24,14 +24,13 @@ import java.util.Map;
  *
  * <p>板块监控是系统级单份配置（见 {@link BoardWatchStore}），没有用户维度；
  * 保存动作由 store 完成：先改内存（立刻生效）再落盘，
- * 调度器监听到开关/间隔变更会重排定时任务。
+ * 与盯盘共用同一调度节拍。
  */
 @RestController
 @RequestMapping("/api/admin/board-watch")
 public class AdminBoardWatchController {
 
     /** 页面要展示的输入范围，与 BoardWatchStore 里的校验保持一致 */
-    private static final long MIN_INTERVAL = 3, MAX_INTERVAL = 3600;
     private static final double MIN_SPEED_PERCENT = 0.1, MAX_SPEED_PERCENT = 20;
     private static final int MIN_SPEED_COUNT = 2, MAX_SPEED_COUNT = 10;
     private static final int MIN_COOLDOWN = 1, MAX_COOLDOWN = 60;
@@ -69,7 +68,6 @@ public class AdminBoardWatchController {
     private Map<String, Object> buildData(BoardWatchSettings s) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("enabled", s.isEnabled());
-        data.put("intervalSeconds", s.getIntervalSeconds());
         data.put("speedPercent", s.getSpeedPercent());
         data.put("speedMinCount", s.getSpeedMinCount());
         data.put("cooldownMinutes", s.getCooldownMinutes());
@@ -81,15 +79,12 @@ public class AdminBoardWatchController {
             boards.add(one);
         }
         data.put("boards", boards);
-        data.put("configFile", store.getFile() == null ? "" : store.getFile().toString());
         Map<String, Object> limits = new LinkedHashMap<>();
         limits.put("minBoardStocks", BoardWatchStore.MIN_BOARD_STOCKS);
         limits.put("maxBoardStocks", BoardWatchStore.MAX_BOARD_STOCKS);
         limits.put("maxBoards", MAX_BOARDS);
         limits.put("maxStocksPerBoard", MAX_STOCKS_PER_BOARD);
         limits.put("maxNameLen", MAX_NAME_LEN);
-        limits.put("minInterval", MIN_INTERVAL);
-        limits.put("maxInterval", MAX_INTERVAL);
         limits.put("minSpeedPercent", MIN_SPEED_PERCENT);
         limits.put("maxSpeedPercent", MAX_SPEED_PERCENT);
         limits.put("minSpeedCount", MIN_SPEED_COUNT);

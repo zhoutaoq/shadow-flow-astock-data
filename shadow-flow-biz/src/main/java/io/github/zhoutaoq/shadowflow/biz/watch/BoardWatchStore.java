@@ -1,5 +1,6 @@
 package io.github.zhoutaoq.shadowflow.biz.watch;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import io.github.zhoutaoq.shadowflow.biz.store.DataDir;
@@ -26,7 +27,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * 板块监控不分用户、告警只进系统级机器人，所以这里没有 userId 维度，
  * 只有「一份配置 + 一份落盘文件」（{@code ./data/watch/board-watch.json}）。
  *
- * <p>页面保存时先改内存再落盘：内存这步保证「保存完立刻生效」，
+ * <p>处理频率与盯盘统一（由 {@link WatchScheduler} 打拍、{@link PriceWatchTask} 分发行情），
+ * 这里不单独配间隔。页面保存时先改内存再落盘：内存这步保证「保存完立刻生效」，
  * 落盘这步保证重启后还在。落盘失败不影响本次生效，只记日志。
  *
  * <p><b>个股数量 2-6 的口径</b>：这是"要不要监控"的运行期条件，不是配置合法性 ——
@@ -44,12 +46,7 @@ public class BoardWatchStore {
     public static final int MIN_BOARD_STOCKS = 2;
     public static final int MAX_BOARD_STOCKS = 6;
 
-    /**
-     * 间隔与阈值的允许范围，防止页面上填出把进程拖垮的值。
-     *
-     * <p>间隔下限 3s 与盯盘同源：新浪行情接口本身是秒级刷新的，再快只会重复取到同一笔快照。
-     */
-    private static final long MIN_INTERVAL = 3, MAX_INTERVAL = 3600;
+    /** 阈值的允许范围，防止页面上填出离谱的值 */
     private static final double MIN_SPEED_PERCENT = 0.1, MAX_SPEED_PERCENT = 20;
     /** 涨速异动最少只数：需求"超过 2 只"，上限放开到板块容量，页面按需调 */
     private static final int MIN_SPEED_COUNT = 2, MAX_SPEED_COUNT = 10;
@@ -62,7 +59,8 @@ public class BoardWatchStore {
 
     private final DataDir dataDir;
     private final ObjectProvider<StockNameIndex> indexProvider;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     private final ObjectWriter writer = new ObjectMapper().writerWithDefaultPrettyPrinter();
     private final List<ChangeListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -109,8 +107,8 @@ public class BoardWatchStore {
                 log.warn("[board] 配置变更回调失败: {}", e.getMessage());
             }
         }
-        log.info("[board] 板块监控配置已更新：开关 {}，间隔 {}s，涨速 {}%/{} 只，冷却 {} 分钟，{} 个板块",
-                incoming.isEnabled(), incoming.getIntervalSeconds(), incoming.getSpeedPercent(),
+        log.info("[board] 板块监控配置已更新：开关 {}，涨速 {}%/{} 只，冷却 {} 分钟，{} 个板块",
+                incoming.isEnabled(), incoming.getSpeedPercent(),
                 incoming.getSpeedMinCount(), incoming.getCooldownMinutes(), incoming.getBoards().size());
         return copy(incoming);
     }
@@ -160,7 +158,6 @@ public class BoardWatchStore {
      * 页面上填出再离谱的值也存得进去、跑得起来。
      */
     private void normalize(BoardWatchSettings s) {
-        s.setIntervalSeconds(clamp(s.getIntervalSeconds(), MIN_INTERVAL, MAX_INTERVAL));
         s.setSpeedPercent(clamp(s.getSpeedPercent(), MIN_SPEED_PERCENT, MAX_SPEED_PERCENT));
         s.setSpeedMinCount((int) clamp(s.getSpeedMinCount(), MIN_SPEED_COUNT, MAX_SPEED_COUNT));
         s.setCooldownMinutes((int) clamp(s.getCooldownMinutes(), MIN_COOLDOWN, MAX_COOLDOWN));
@@ -173,11 +170,11 @@ public class BoardWatchStore {
                 continue;
             }
             String name = b.getName() == null ? "" : b.getName().trim();
-            if (name.isEmpty() || !seenNames.add(name)) {
-                continue;
-            }
             if (name.length() > MAX_NAME_LEN) {
                 name = name.substring(0, MAX_NAME_LEN);
+            }
+            if (name.isEmpty() || !seenNames.add(name)) {
+                continue;
             }
             BoardWatchSettings.Board nb = new BoardWatchSettings.Board();
             nb.setName(name);
@@ -219,10 +216,6 @@ public class BoardWatchStore {
         return out;
     }
 
-    private static long clamp(long v, long min, long max) {
-        return Math.max(min, Math.min(v, max));
-    }
-
     private static double clamp(double v, double min, double max) {
         return Math.max(min, Math.min(v, max));
     }
@@ -231,7 +224,6 @@ public class BoardWatchStore {
     private BoardWatchSettings copy(BoardWatchSettings s) {
         BoardWatchSettings copy = new BoardWatchSettings();
         copy.setEnabled(s.isEnabled());
-        copy.setIntervalSeconds(s.getIntervalSeconds());
         copy.setSpeedPercent(s.getSpeedPercent());
         copy.setSpeedMinCount(s.getSpeedMinCount());
         copy.setCooldownMinutes(s.getCooldownMinutes());

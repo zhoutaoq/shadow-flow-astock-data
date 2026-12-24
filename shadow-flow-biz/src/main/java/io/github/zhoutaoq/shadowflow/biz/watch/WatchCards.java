@@ -206,6 +206,37 @@ public final class WatchCards {
 
     /* ============ 板块异动（BoardWatchTask 专用） ============ */
 
+    /** 配置变更卡片：把当前生效的整份板块监控配置打包推送 */
+    public static String boardConfig(BoardWatchSettings s) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(head(FLAT, "⚙️ 板块监控配置已更新")).append("\n\n");
+        sb.append(paint(FLAT, "状态：" + (s.isEnabled() ? "运行中" : "已停用"))).append(BR);
+        String pct = BigDecimal.valueOf(s.getSpeedPercent()).stripTrailingZeros().toPlainString();
+        sb.append(paint(FLAT, "1 分钟涨/跌速：≥ " + pct + "% 且至少 " + s.getSpeedMinCount() + " 只")).append(BR);
+        sb.append(paint(FLAT, "同类通知冷却：" + s.getCooldownMinutes() + " 分钟")).append(BR);
+        int total = 0;
+        for (BoardWatchSettings.Board b : s.getBoards()) {
+            total += b.getStocks().size();
+        }
+        sb.append(paint(FLAT, "板块（" + s.getBoards().size() + " 个，" + total + " 只）：")).append(BR);
+        if (s.getBoards().isEmpty()) {
+            sb.append(paint(FLAT, "尚未配置板块")).append(BR);
+        } else {
+            for (BoardWatchSettings.Board b : s.getBoards()) {
+                StringBuilder names = new StringBuilder();
+                for (BoardWatchSettings.StockRef r : b.getStocks()) {
+                    if (names.length() > 0) {
+                        names.append("、");
+                    }
+                    names.append(r.getName() == null || r.getName().trim().isEmpty()
+                            ? r.getCode() : r.getName().trim()).append("(").append(r.getCode()).append(")");
+                }
+                sb.append(paint(FLAT, b.getName() + "：" + (names.length() == 0 ? "—" : names))).append(BR);
+            }
+        }
+        return sb.toString();
+    }
+
     /**
      * 板块异动卡片：板块里有票刚封上涨停 / 跌停板。
      *
@@ -233,7 +264,7 @@ public final class WatchCards {
         String color = up ? UP : DOWN;
         StringBuilder sb = new StringBuilder();
         sb.append(head(color, (up ? UP_TRI : DOWN_TRI) + " " + board + " 板块异动："
-                + hitCount + " 只 1 分钟涨速超 " + percentText + "%")).append("\n\n");
+                + hitCount + " 只 1 分钟" + (up ? "涨速" : "跌速") + "超 " + percentText + "%")).append("\n\n");
         for (String line : hitLines) {
             sb.append(line).append(BR);
         }
