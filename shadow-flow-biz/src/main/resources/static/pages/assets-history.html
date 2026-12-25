@@ -10,6 +10,17 @@
     <link rel="stylesheet" href="/css/common.css?v=20261225e">
     <link rel="stylesheet" href="/css/watch.css?v=20261011e">
     <style>
+        /* 走势大图 + 收益日历左右两栏（同 assets 页，压制 watch.css 的 .wcard span12），
+           明细表全宽收尾；窄屏折回上下 */
+        .h-cols {
+            display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+            gap: 16px; align-items: stretch; margin-bottom: 16px;
+        }
+        .h-cols > .wcard { grid-column: auto; }
+        @media (max-width: 1100px) {
+            .h-cols { grid-template-columns: 1fr; }
+        }
+
         .h-table { width: 100%; }
         .h-table th, .h-table td { padding: 8px 10px; }
         .h-num {
@@ -22,38 +33,42 @@
         /* 日期列头可点切换排序，箭头标方向 */
         .h-sort { cursor: pointer; user-select: none; white-space: nowrap; }
         .h-sort .arr { font-size: var(--fs-11); }
-        #chart { width: 100%; height: 320px; }
+        #chart { width: 100%; height: 440px; }
 
-        /* ==================== 收益日历 ==================== */
-        .cal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-        .cal-tabs { display: flex; gap: 6px; }
+        /* ==================== 收益日历（紧凑：日期 + 变动两行，右栏窄列刚好） ==================== */
+        .cal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+        .cal-tabs {
+            display: inline-flex; gap: 2px; padding: 2px;
+            background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--r-pill);
+        }
         .cal-tab {
-            padding: 5px 16px; border: 1px solid var(--border); border-radius: var(--r-pill);
-            background: none; color: var(--text-dim); cursor: pointer; font-size: 13px;
+            border: none; background: none; padding: 4px 12px; border-radius: var(--r-pill);
+            color: var(--text-dim); cursor: pointer; font-size: 12px;
         }
-        .cal-tab.active { color: var(--primary); border-color: var(--primary); }
-        .cal-cursor { font-weight: 600; min-width: 110px; text-align: center; font-size: 15px; }
-        .cal-nav { width: 30px; }
-        .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-        .cal-wd { text-align: center; font-size: var(--fs-12); color: var(--text-dim); padding: 4px 0; }
+        .cal-tab.active { background: var(--bg-tint); color: var(--primary); }
+        .cal-navgroup { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+        .cal-cursor { font-weight: 600; font-size: 13px; min-width: 96px; text-align: center; }
+        .cal-nav { width: 26px; padding: 2px 0; }
+        .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+        .cal-wd { text-align: center; font-size: 11px; color: var(--text-dim); padding: 2px 0; }
         .cal-cell {
-            border: 1px solid var(--border); border-radius: var(--r-md);
-            min-height: 64px; padding: 6px 8px;
+            border: 1px solid var(--border); border-radius: var(--r-sm);
+            min-height: 44px; padding: 3px 5px; overflow: hidden;
         }
-        .cal-cell .d { font-size: var(--fs-11); color: var(--text-dim); }
-        .cal-cell .v { font-size: 14px; font-weight: 600; margin: 2px 0; }
-        .cal-cell.cal-none { opacity: .45; }
+        .cal-cell .d { font-size: 10px; color: var(--text-dim); line-height: 1.2; }
+        .cal-cell .v { font-size: 13px; font-weight: 700; line-height: 1.3; white-space: nowrap; }
+        .cal-cell.cal-none { opacity: .35; }
         .cal-cell.cal-empty { border: none; }
-        .cal-mgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-        .cal-ygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+        .cal-mgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .cal-ygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
         .cal-mcell {
-            border: 1px solid var(--border); border-radius: var(--r-md);
-            min-height: 84px; padding: 10px 12px;
+            border: 1px solid var(--border); border-radius: var(--r-sm);
+            min-height: 56px; padding: 6px 8px;
         }
-        .cal-mcell .m { font-size: var(--fs-12); color: var(--text-dim); }
-        .cal-mcell .v { font-size: 16px; font-weight: 700; margin: 4px 0; }
-        .cal-mcell .d { font-size: var(--fs-11); color: var(--text-dim); }
-        .cal-sub { margin-top: 12px; font-size: 13px; color: var(--text-dim); }
+        .cal-mcell .m { font-size: 11px; color: var(--text-dim); }
+        .cal-mcell .v { font-size: 15px; font-weight: 700; margin: 2px 0; }
+        .cal-mcell .d { font-size: 10px; color: var(--text-dim); white-space: nowrap; }
+        .cal-sub { margin-top: 10px; font-size: 12px; color: var(--text-dim); }
     </style>
 </head>
 <body>
@@ -76,7 +91,49 @@
             </div>
         </div>
 
-        <!-- ① 按天明细：分页 + 点列头切排序 -->
+        <!-- ① 走势 + 日历并排一行，明细表全宽收尾 -->
+        <div class="h-cols">
+
+            <!-- 走势图：X 轴日期正序，看市值与盈亏的走向 -->
+            <section class="wcard wcard-f">
+                <header class="wcard-hd">
+                    <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3.5-4 3 2.5L20 6"/></svg></span>
+                    <h2>走势</h2>
+                    <span class="wcard-note">落盘值连成线，非实时</span>
+                </header>
+                <div class="wcard-bd">
+                    <div id="chart"></div>
+                </div>
+            </section>
+
+            <!-- 收益日历：按天 / 按月 / 按年三个维度看收益变动 -->
+            <section class="wcard wcard-f">
+                <header class="wcard-hd">
+                    <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/></svg></span>
+                    <h2>收益日历</h2>
+                    <span class="wcard-note" id="calNote"></span>
+                </header>
+                <div class="wcard-bd">
+                    <div class="cal-head">
+                        <div class="cal-tabs">
+                            <button type="button" class="cal-tab active" data-view="day">按天</button>
+                            <button type="button" class="cal-tab" data-view="month">按月</button>
+                            <button type="button" class="cal-tab" data-view="year">按年</button>
+                        </div>
+                        <div class="cal-navgroup">
+                            <button type="button" class="btn-ghost btn-sm cal-nav" id="calPrev">‹</button>
+                            <span class="cal-cursor" id="calCursor"></span>
+                            <button type="button" class="btn-ghost btn-sm cal-nav" id="calNext">›</button>
+                        </div>
+                    </div>
+                    <div id="calBox"></div>
+                    <div class="cal-sub" id="calSub"></div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- 按天明细：分页 + 点列头切排序 -->
         <section class="wcard wcard-f">
             <header class="wcard-hd">
                 <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
@@ -97,41 +154,6 @@
                     <tbody id="tbody"></tbody>
                 </table>
                 <div class="pager" id="hPager"></div>
-            </div>
-        </section>
-
-        <!-- ② 收益日历：按天 / 按月 / 按年三个维度看收益变动 -->
-        <section class="wcard wcard-f">
-            <header class="wcard-hd">
-                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/></svg></span>
-                <h2>收益日历</h2>
-                <span class="wcard-note" id="calNote"></span>
-            </header>
-            <div class="wcard-bd">
-                <div class="cal-head">
-                    <div class="cal-tabs">
-                        <button type="button" class="cal-tab active" data-view="day">按天</button>
-                        <button type="button" class="cal-tab" data-view="month">按月</button>
-                        <button type="button" class="cal-tab" data-view="year">按年</button>
-                    </div>
-                    <button type="button" class="btn-ghost btn-sm cal-nav" id="calPrev">‹</button>
-                    <span class="cal-cursor" id="calCursor"></span>
-                    <button type="button" class="btn-ghost btn-sm cal-nav" id="calNext">›</button>
-                </div>
-                <div id="calBox"></div>
-                <div class="cal-sub" id="calSub"></div>
-            </div>
-        </section>
-
-        <!-- ③ 走势图：X 轴日期正序，看市值与盈亏的走向 -->
-        <section class="wcard wcard-f">
-            <header class="wcard-hd">
-                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3.5-4 3 2.5L20 6"/></svg></span>
-                <h2>走势</h2>
-                <span class="wcard-note">落盘值连成线，非实时</span>
-            </header>
-            <div class="wcard-bd">
-                <div id="chart"></div>
             </div>
         </section>
     </div>
@@ -279,7 +301,7 @@
             }
             html += '<div class="cal-cell"><div class="d">' + d + '日</div><div class="v">'
                 + (hit.diff == null ? '<span class="h-flat">—</span>' : paint(hit.diff))
-                + '</div><div class="d">市值 ' + fmt(hit.mv) + '</div></div>';
+                + '</div></div>';
             if (hit.diff != null) {
                 sum += hit.diff;
                 has++;
