@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -82,8 +83,11 @@ public class AssetController {
                     mv.subtract(nz(r.getInitial())), percentOf(mv.subtract(nz(r.getInitial())), r.getInitial()),
                     daily, weight(mv, totalMv)));
         }
-        // 每日盈亏的昨日基准取完再落当日快照：同一天的多次刷新只覆盖同一条
+        // 每日盈亏的昨日基准取完再落当日快照：同一天的多次刷新只覆盖同一条。
+        // 权益行同样按天落（需求：盈亏每日记录落文件，明细页按天看的就是这份记录）
         store.recordSnapshot(userId, todayValues);
+        store.recordEquitySnapshot(userId, new AssetSettings.EquitySnapshot(today,
+                nz(equity.getInitValue()), nz(equity.getTotalValue()), nz(equity.getTotalProfit())));
 
         BigDecimal sumInitial = nz(equity.getInitValue());
         BigDecimal sumProfit = nz(equity.getTotalProfit());
@@ -128,6 +132,29 @@ public class AssetController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", store.snapshot(userId).getItems());
         return ApiResponse.ok(data, "已保存并生效");
+    }
+
+    /**
+     * 按天明细：{@code type=equity} 给权益行每日快照（落盘值原样返回，不实时重算）；
+     * {@code type=manual} + {@code name} 给该手工项的变更明细（一天多次改只留当天最后一次）。
+     */
+    @GetMapping("/history")
+    public ApiResponse<List<Map<String, Object>>> history(@RequestParam("type") String type,
+                                                          @RequestParam(value = "name", required = false) String name) {
+        long userId = requireUserId();
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if ("equity".equals(type)) {
+            for (AssetSettings.EquitySnapshot s : store.equityHistory(userId)) {
+                rows.add(row(s.getDate(), "equity", nz(s.getInitial()), nz(s.getTotalValue()),
+                        nz(s.getProfit()), null, null, null));
+            }
+        } else if ("manual".equals(type)) {
+            for (AssetSettings.ChangeRecord r : store.changeHistory(userId, name)) {
+                rows.add(row(r.getDate(), "manual", nz(r.getInitial()), nz(r.getMarketValue()),
+                        nz(r.getMarketValue()).subtract(nz(r.getInitial())), null, null, null));
+            }
+        }
+        return ApiResponse.ok(rows);
     }
 
     /* ---------------- 组装与工具 ---------------- */

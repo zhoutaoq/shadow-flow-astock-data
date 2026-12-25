@@ -23,6 +23,10 @@
         .a-ops { width: 40px; text-align: center; }
         .a-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
         .a-toolbar .grow { flex: 1; }
+        /* 行名可点开按天明细 */
+        .a-link { cursor: pointer; color: var(--primary); border-bottom: 1px dashed var(--primary); }
+        #historyMask .modal { width: 620px; max-width: 96vw; }
+        #historyMask table { margin-top: 10px; }
     </style>
 </head>
 <body>
@@ -128,7 +132,8 @@
         for (const it of (data.items || [])) {
             const equity = it.type === 'equity';
             rows.push('<tr>'
-                + '<td>' + esc(it.name)
+                + '<td><span class="a-link" data-type="' + it.type + '" data-name="' + esc(it.name) + '">'
+                + esc(it.name) + '</span>'
                 + (equity ? '<div class="a-note">所有账户合集（持仓市值 + 可用金额）</div>' : '')
                 + '</td>'
                 + '<td class="a-num">' + (equity ? paint(it.initial) : '<input class="a-input" type="number" min="0" step="0.01" value="' + (it.initial || 0) + '" data-f="initial" inputmode="decimal">') + '</td>'
@@ -163,11 +168,88 @@
         setDirty(false);
     }
 
-    /** 表单改动标脏；输入框每次渲染后重新绑定 */
+    /** 表单改动标脏；输入框与「行名点开明细」每次渲染后重新绑定 */
     function bindInputs() {
         document.querySelectorAll('#tbody input').forEach(inp => {
             inp.addEventListener('input', () => setDirty(true));
         });
+        document.querySelectorAll('#tbody .a-link').forEach(el => {
+            el.addEventListener('click', () => openHistory(el.dataset.type, el.dataset.name));
+        });
+    }
+
+    /* ==================== 按天明细弹窗 ==================== */
+
+    function ensureHistoryMask() {
+        let mask = document.getElementById('historyMask');
+        if (mask) {
+            return mask;
+        }
+        mask = document.createElement('div');
+        mask.className = 'mask';
+        mask.id = 'historyMask';
+        mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="按天明细">'
+            + '<h3 id="histTitle"></h3>'
+            + '<div style="max-height:60vh;overflow:auto">'
+            + '<table class="grid a-table"><thead id="histHead"></thead><tbody id="histBody"></tbody></table>'
+            + '</div>'
+            + '<div class="modal-actions"><button class="btn-ghost" onclick="closeHistory()">关闭</button></div>'
+            + '</div>';
+        document.body.appendChild(mask);
+        mask.addEventListener('mousedown', e => {
+            if (e.target === mask) {
+                closeHistory();
+            }
+        });
+        return mask;
+    }
+
+    function closeHistory() {
+        const mask = document.getElementById('historyMask');
+        if (mask) {
+            mask.classList.remove('show');
+        }
+    }
+
+    /**
+     * 按天明细：权益行是每日快照（打开本页时落一条），手工行是人为变更（当天最后一次为准）。
+     * 最新一天排最上面。
+     */
+    async function openHistory(type, name) {
+        const q = 'type=' + encodeURIComponent(type) + (name ? '&name=' + encodeURIComponent(name) : '');
+        const r = await get('/api/assets/history?' + q);
+        if (!r || !r.success) {
+            return;
+        }
+        const rows = (r.data || []).slice().reverse();
+        const mask = ensureHistoryMask();
+        document.getElementById('histTitle').textContent =
+            (type === 'equity' ? '中国权益资产' : name) + ' · 按天明细（' + rows.length + ' 天）';
+        document.getElementById('histHead').innerHTML = type === 'equity'
+            ? '<tr><th>日期</th><th class="a-num">期初</th><th class="a-num">当前市值</th><th class="a-num">总盈亏</th><th class="a-num">当日盈亏</th></tr>'
+            : '<tr><th>日期</th><th class="a-num">期初</th><th class="a-num">当前市值</th><th class="a-num">盈亏</th></tr>';
+        const body = [];
+        let prevMv = null;
+        for (const it of rows) {
+            if (type === 'equity') {
+                // 当日盈亏 = 当日市值 − 上一条记录的市值；首条没有前值，显示 —
+                const daily = prevMv == null ? null : Number(it.marketValue) - prevMv;
+                body.push('<tr><td>' + esc(it.date) + '</td>'
+                    + '<td class="a-num">' + paint(it.initial) + '</td>'
+                    + '<td class="a-num">' + paint(it.marketValue) + '</td>'
+                    + '<td class="a-num">' + paint(it.profit) + '</td>'
+                    + '<td class="a-num">' + (daily == null ? '—' : paint(daily)) + '</td></tr>');
+                prevMv = Number(it.marketValue);
+            } else {
+                body.push('<tr><td>' + esc(it.date) + '</td>'
+                    + '<td class="a-num">' + paint(it.initial) + '</td>'
+                    + '<td class="a-num">' + paint(it.marketValue) + '</td>'
+                    + '<td class="a-num">' + paint(it.profit) + '</td></tr>');
+            }
+        }
+        document.getElementById('histBody').innerHTML = body.join('')
+            || '<tr><td class="empty" colspan="5">还没有记录：每天打开本页自动落一条权益快照，保存一次手工项落一条变更</td></tr>';
+        mask.classList.add('show');
     }
 
     function addItem() {

@@ -28,6 +28,12 @@ public class AssetSettings {
     /** 手工项每日市值快照，按日期升序，超期裁剪 */
     private List<DaySnapshot> snapshots = new ArrayList<>();
 
+    /** 权益行每日快照：页面每次查看落当日一条（同日覆盖），盈亏明细按天看的就是它 */
+    private List<EquitySnapshot> equitySnapshots = new ArrayList<>();
+
+    /** 手工项人为变更记录：按「日期 + 名称」合并，一天改多次只留当天最后一次 */
+    private List<ChangeRecord> changeLog = new ArrayList<>();
+
     public List<AssetItem> getItems() {
         return items;
     }
@@ -42,6 +48,22 @@ public class AssetSettings {
 
     public void setSnapshots(List<DaySnapshot> snapshots) {
         this.snapshots = snapshots == null ? new ArrayList<>() : snapshots;
+    }
+
+    public List<EquitySnapshot> getEquitySnapshots() {
+        return equitySnapshots;
+    }
+
+    public void setEquitySnapshots(List<EquitySnapshot> equitySnapshots) {
+        this.equitySnapshots = equitySnapshots == null ? new ArrayList<>() : equitySnapshots;
+    }
+
+    public List<ChangeRecord> getChangeLog() {
+        return changeLog;
+    }
+
+    public void setChangeLog(List<ChangeRecord> changeLog) {
+        this.changeLog = changeLog == null ? new ArrayList<>() : changeLog;
     }
 
     /** 一个手工资产项：名称即唯一键（重名后到让先到），金额只填两个 */
@@ -116,6 +138,112 @@ public class AssetSettings {
 
         public void setValues(Map<String, BigDecimal> values) {
             this.values = values == null ? new LinkedHashMap<>() : values;
+        }
+    }
+
+    /** 权益行某一天的快照：三个值都来自当时的账户合集汇总，落盘后不再重算 */
+    public static class EquitySnapshot {
+
+        private String date;
+        /** 当日的期初（各账户期初市值合计） */
+        private BigDecimal initial = BigDecimal.ZERO;
+        /** 当日的总市值（持仓市值 + 可用金额） */
+        private BigDecimal totalValue = BigDecimal.ZERO;
+        /** 当日的总盈亏（总市值 − 期初） */
+        private BigDecimal profit = BigDecimal.ZERO;
+
+        public EquitySnapshot() {
+        }
+
+        public EquitySnapshot(String date, BigDecimal initial, BigDecimal totalValue, BigDecimal profit) {
+            this.date = date;
+            this.initial = initial;
+            this.totalValue = totalValue;
+            this.profit = profit;
+        }
+
+        public String getDate() {
+            return date;
+        }
+
+        public void setDate(String date) {
+            this.date = date;
+        }
+
+        public BigDecimal getInitial() {
+            return initial;
+        }
+
+        public void setInitial(BigDecimal initial) {
+            this.initial = initial;
+        }
+
+        public BigDecimal getTotalValue() {
+            return totalValue;
+        }
+
+        public void setTotalValue(BigDecimal totalValue) {
+            this.totalValue = totalValue;
+        }
+
+        public BigDecimal getProfit() {
+            return profit;
+        }
+
+        public void setProfit(BigDecimal profit) {
+            this.profit = profit;
+        }
+    }
+
+    /** 手工项的一次人为变更（按天合并后的形态）：记录当天最后一次提交的期初与市值 */
+    public static class ChangeRecord {
+
+        private String date;
+        /** 资产项名称（唯一键） */
+        private String name;
+        private BigDecimal initial = BigDecimal.ZERO;
+        private BigDecimal marketValue = BigDecimal.ZERO;
+
+        public ChangeRecord() {
+        }
+
+        public ChangeRecord(String date, String name, BigDecimal initial, BigDecimal marketValue) {
+            this.date = date;
+            this.name = name;
+            this.initial = initial;
+            this.marketValue = marketValue;
+        }
+
+        public String getDate() {
+            return date;
+        }
+
+        public void setDate(String date) {
+            this.date = date;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public BigDecimal getInitial() {
+            return initial;
+        }
+
+        public void setInitial(BigDecimal initial) {
+            this.initial = initial;
+        }
+
+        public BigDecimal getMarketValue() {
+            return marketValue;
+        }
+
+        public void setMarketValue(BigDecimal marketValue) {
+            this.marketValue = marketValue;
         }
     }
 }

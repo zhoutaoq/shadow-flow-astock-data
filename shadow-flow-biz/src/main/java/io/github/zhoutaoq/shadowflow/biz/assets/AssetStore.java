@@ -46,6 +46,8 @@ public class AssetStore {
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000");
     /** 快照保留天数：每日盈亏只需要最近一天，留 90 天给以后看走势留余地 */
     private static final int SNAPSHOT_DAYS = 90;
+    /** 变更明细保留天数：按天合并后量很小，留一年供对账 */
+    private static final int CHANGE_LOG_DAYS = 365;
     private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     private final DataDir dataDir;
@@ -65,14 +67,82 @@ public class AssetStore {
     /**
      * 保存手工资产项（整份覆盖）：先改内存（立刻生效）再落盘。
      *
+     * <p>保存即一次人为变更：变更明细按「日期 + 名称」合并落一条（一天改多次只留当天
+     * 最后一次），改名视同删旧建新，明细跟着名字走；删掉的项历史保留。
+     *
      * @return 校验并规范化后的最新配置
      */
     public synchronized AssetSettings updateItems(long userId, List<AssetSettings.AssetItem> incoming) {
         AssetSettings s = get(userId);
-        s.setItems(normalizeItems(incoming));
+        List<AssetSettings.AssetItem> normalized = normalizeItems(incoming);
+        s.setItems(normalized);
+        recordChanges(s, normalized);
         persist(userId, s);
         log.info("[assets] 用户 {} 的资产项已更新：{} 项", userId, s.getItems().size());
         return copy(s);
+    }
+
+    /** 落一份当日的权益行快照（同日覆盖）：盈亏明细按天看的就是这份记录 */
+    public synchronized void recordEquitySnapshot(long userId, AssetSettings.EquitySnapshot snap) {
+        if (snap == null || snap.getDate() == null) {
+            return;
+        }
+        AssetSettings s = get(userId);
+        List<AssetSettings.EquitySnapshot> snaps = new ArrayList<>();
+        for (AssetSettings.EquitySnapshot old : s.getEquitySnapshots()) {
+            if (old.getDate() != null && !old.getDate().equals(snap.getDate())) {
+                snaps.add(old);
+            }
+        }
+        snaps.add(snap);
+        snaps.sort(Comparator.comparing(AssetSettings.EquitySnapshot::getDate));
+        while (snaps.size() > SNAPSHOT_DAYS) {
+            snaps.remove(0);
+        }
+        s.setEquitySnapshots(snaps);
+        persist(userId, s);
+    }
+
+    /** 权益行按天明细（日期升序）：落盘值原样返回，不做实时重算 */
+    public synchronized List<AssetSettings.EquitySnapshot> equityHistory(long userId) {
+        return copyEquity(get(userId).getEquitySnapshots());
+    }
+
+    /** 某个手工项的变更明细（日期升序）：名称没匹配过返回空表 */
+    public synchronized List<AssetSettings.ChangeRecord> changeHistory(long userId, String name) {
+        List<AssetSettings.ChangeRecord> out = new ArrayList<>();
+        if (name == null || name.trim().isEmpty()) {
+            return out;
+        }
+        for (AssetSettings.ChangeRecord r : get(userId).getChangeLog()) {
+            if (name.trim().equals(r.getName())) {
+                out.add(new AssetSettings.ChangeRecord(r.getDate(), r.getName(), r.getInitial(), r.getMarketValue()));
+            }
+        }
+        return out;
+    }
+
+    /** 变更明细合并：以「日期 + 名称」为键当天覆盖，按日期排序后裁剪到保留天数 */
+    private static void recordChanges(AssetSettings s, List<AssetSettings.AssetItem> items) {
+        String today = TradeSessions.nowCn().format(YMD);
+        Map<String, AssetSettings.ChangeRecord> merged = new LinkedHashMap<>();
+        for (AssetSettings.ChangeRecord old : s.getChangeLog()) {
+            if (old.getDate() != null && old.getName() != null) {
+                merged.put(old.getDate() + "|" + old.getName(), old);
+            }
+        }
+        for (AssetSettings.AssetItem r : items) {
+            merged.put(today + "|" + r.getName(),
+                    new AssetSettings.ChangeRecord(today, r.getName(), r.getInitial(), r.getMarketValue()));
+        }
+        List<AssetSettings.ChangeRecord> out = new ArrayList<>(merged.values());
+        out.sort(Comparator.comparing(AssetSettings.ChangeRecord::getDate));
+        // 按日期裁剪（yyyy-MM-dd 字典序即时间序）：保留近一年的变更
+        String cutoff = TradeSessions.nowCn().minusDays(CHANGE_LOG_DAYS).format(YMD);
+        while (!out.isEmpty() && out.get(0).getDate() != null && out.get(0).getDate().compareTo(cutoff) < 0) {
+            out.remove(0);
+        }
+        s.setChangeLog(out);
     }
 
     /**
@@ -202,7 +272,22 @@ public class AssetStore {
             snaps.add(new AssetSettings.DaySnapshot(snap.getDate(), new LinkedHashMap<>(snap.getValues())));
         }
         copy.setSnapshots(snaps);
+        copy.setEquitySnapshots(copyEquity(s.getEquitySnapshots()));
+        List<AssetSettings.ChangeRecord> logs = new ArrayList<>(s.getChangeLog().size());
+        for (AssetSettings.ChangeRecord r : s.getChangeLog()) {
+            logs.add(new AssetSettings.ChangeRecord(r.getDate(), r.getName(), r.getInitial(), r.getMarketValue()));
+        }
+        copy.setChangeLog(logs);
         return copy;
+    }
+
+    private static List<AssetSettings.EquitySnapshot> copyEquity(List<AssetSettings.EquitySnapshot> src) {
+        List<AssetSettings.EquitySnapshot> out = new ArrayList<>(src.size());
+        for (AssetSettings.EquitySnapshot snap : src) {
+            out.add(new AssetSettings.EquitySnapshot(snap.getDate(), snap.getInitial(),
+                    snap.getTotalValue(), snap.getProfit()));
+        }
+        return out;
     }
 
     /** 写盘；失败只记日志，不影响内存里已经生效的配置 */
