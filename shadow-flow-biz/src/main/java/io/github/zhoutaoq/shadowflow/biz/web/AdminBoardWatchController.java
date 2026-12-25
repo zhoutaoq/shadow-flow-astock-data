@@ -16,11 +16,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 板块监控配置的读写接口：只有超管能进出。
+ * 板块监控配置的读写接口：页面人人可看，保存仅 VIP 与超管。
  *
- * <p>与「菜单配置」「数据迁移」同一口径：路径挂在 {@code /api/admin/**} 下，
- * 拦截器已保证「已登录」，超管身份这里再判一次 —— 防的是以后有人把路径
- * 从拦截器里摘掉后接口裸奔。
+ * <p>板块监控归在「创新功能」组：所有登录用户都能打开页面看配置，
+ * 写操作（保存）按创新功能的统一门槛卡 VIP；读接口不再单独卡超管，
+ * 写接口上的校验就是防「路径从拦截器里摘掉后裸奔」的那道。
  *
  * <p>板块监控是系统级单份配置（见 {@link BoardWatchStore}），没有用户维度；
  * 保存动作由 store 完成：先改内存（立刻生效）再落盘，
@@ -46,22 +46,22 @@ public class AdminBoardWatchController {
 
     @GetMapping("/config")
     public ApiResponse<Map<String, Object>> get() {
-        requireAdmin();
         return ApiResponse.ok(buildData(store.snapshot()));
     }
 
     @PutMapping("/config")
     public ApiResponse<Map<String, Object>> save(@RequestBody(required = false) BoardWatchSettings body) {
-        requireAdmin();
+        requireVipOrAdmin();
         if (body == null) {
             return ApiResponse.fail("配置内容为空");
         }
         return ApiResponse.ok(buildData(store.update(body)), "已保存并生效");
     }
 
-    private void requireAdmin() {
-        if (!AuthContext.isAdmin()) {
-            throw new IllegalArgumentException("只有超管可以修改板块监控配置");
+    /** 创新功能的写操作门槛：页面人人可看，保存仅 VIP 与超管 */
+    private void requireVipOrAdmin() {
+        if (!AuthContext.isVipOrAdmin()) {
+            throw new IllegalArgumentException("创新功能仅对 VIP 开放，如需使用请联系超管开通");
         }
     }
 

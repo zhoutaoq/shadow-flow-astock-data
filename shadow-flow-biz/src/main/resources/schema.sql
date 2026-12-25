@@ -90,6 +90,7 @@ CREATE TABLE IF NOT EXISTS shadowflow_user (
     github_login     VARCHAR(64)  NULL                    COMMENT 'GitHub 登录名，纯展示',
     role             VARCHAR(16)  NOT NULL DEFAULT 'user' COMMENT '角色: admin-超管 user-普通用户',
     enabled          TINYINT      NOT NULL DEFAULT 1      COMMENT '是否启用: 1-启用 0-停用（停用后登录态立即失效）',
+    vip              TINYINT      NOT NULL DEFAULT 0      COMMENT 'VIP 标识: 1-创新功能可用 0-只读',
     create_time      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     last_login_time  DATETIME     NULL                    COMMENT '最近一次登录时间',

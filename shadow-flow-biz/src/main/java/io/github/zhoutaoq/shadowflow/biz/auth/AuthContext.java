@@ -45,6 +45,17 @@ public final class AuthContext {
     }
 
     /**
+     * 是否 VIP 或超管：创新功能（回测 / 盯盘 / 量化模拟 / 板块监控）写操作的统一门槛。
+     *
+     * <p>页面所有登录用户都进得去，保存类操作在这里卡 ——
+     * 超管天然全权限，不必单独给 admin 配 VIP 标识。
+     */
+    public static boolean isVipOrAdmin() {
+        User u = current();
+        return u != null && (u.isAdmin() || u.isVip());
+    }
+
+    /**
      * 代理登录中的代理者（超管）；不在代理中返回 null。
      *
      * <p>注意 {@link #current()} 给的是<b>被代理的那个用户</b> —— 这是故意的：

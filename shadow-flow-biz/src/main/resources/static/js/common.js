@@ -1437,26 +1437,40 @@ function brandInner() {
  */
 const NAV_ITEMS = [
     {key: 'home', text: '概览', href: '/'},
-    {key: 'stock-list', text: '股票列表', href: '/pages/stock-list.html'},
-    {key: 'chart', text: 'K线查看', href: '/pages/chart.html'},
-    {key: 'news', text: '实时资讯', href: '/pages/news.html'},
-    {key: 'market-live', text: '实时行情查看', href: '/pages/market-live.html'},
-    {key: 'backtest', text: '策略回测', href: '/pages/backtest.html', login: true},
-    {key: 'watch', text: '盯盘', href: '/pages/watch.html', login: true},
-    {key: 'account', text: '我的账户', href: '/pages/account.html', login: true},
-    {key: 'quant', text: '量化模拟', href: '/pages/quant.html', admin: true},
-    {key: 'feedback', text: '问题反馈', href: '/pages/feedback.html'},
+    {
+        key: 'basic', text: '基本功能', children: [
+            {key: 'stock-list', text: '股票列表', href: '/pages/stock-list.html'},
+            {key: 'chart', text: 'K线查看', href: '/pages/chart.html'},
+            {key: 'market-live', text: '实时行情查看', href: '/pages/market-live.html'},
+            {key: 'news', text: '实时资讯', href: '/pages/news.html'}
+        ]
+    },
+    {
+        // 组 key 用 mine 而不是 account：与子项 account 撞 key 会让扁平索引互相覆盖
+        key: 'mine', text: '我的账户', children: [
+            {key: 'account', text: '我的账户', href: '/pages/account.html', login: true}
+        ]
+    },
+    {
+        // 创新功能：页面人人可看，写操作（保存配置 / 跑回测 / 策略增删改）由后端卡 VIP
+        key: 'innovate', text: '创新功能', children: [
+            {key: 'backtest', text: '策略回测', href: '/pages/backtest.html', login: true},
+            {key: 'watch', text: '盯盘', href: '/pages/watch.html', login: true},
+            {key: 'quant', text: '量化模拟', href: '/pages/quant.html', login: true},
+            {key: 'board-watch', text: '板块监控', href: '/pages/board-watch.html', login: true}
+        ]
+    },
     {
         key: 'admin', text: '系统管理', admin: true, children: [
             {key: 'system', text: '系统配置', href: '/pages/system.html'},
             {key: 'push', text: '钉钉推送', href: '/pages/push.html'},
-            {key: 'board-watch', text: '板块监控', href: '/pages/board-watch.html'},
             {key: 'users', text: '用户管理', href: '/pages/users.html'},
             // 超管按用户查看账户与持仓（只读，卡片展示），不用代理登录
             {key: 'admin-accounts', text: '账户管理', href: '/pages/admin-accounts.html'},
             {key: 'migrate', text: '数据迁移', href: '/pages/migrate.html'}
         ]
-    }
+    },
+    {key: 'feedback', text: '问题反馈', href: '/pages/feedback.html'}
 ];
 
 /**

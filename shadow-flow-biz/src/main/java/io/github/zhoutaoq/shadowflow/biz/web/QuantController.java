@@ -60,6 +60,7 @@ public class QuantController {
     @SuppressWarnings("unchecked")
     @PostMapping("/strategies")
     public ApiResponse<QuantStrategy> create(@RequestBody(required = false) Map<String, Object> body) {
+        requireVipOrAdmin();
         if (body == null) {
             return ApiResponse.fail("策略内容为空");
         }
@@ -83,6 +84,7 @@ public class QuantController {
     @PutMapping("/strategies/{id}")
     public ApiResponse<QuantStrategy> update(@PathVariable long id,
                                              @RequestBody(required = false) Map<String, Object> body) {
+        requireVipOrAdmin();
         if (body == null) {
             return ApiResponse.fail("策略内容为空");
         }
@@ -102,6 +104,7 @@ public class QuantController {
 
     @DeleteMapping("/strategies/{id}")
     public ApiResponse<Void> delete(@PathVariable long id) {
+        requireVipOrAdmin();
         service.delete(requireUserId(), id);
         return ApiResponse.ok(null, "策略已删除");
     }
@@ -159,20 +162,22 @@ public class QuantController {
     /* ==================== 工具 ==================== */
 
     /**
-     * 量化策略只对超管开放。
-     *
-     * <p>菜单隐藏只是展示层，直接敲 URL 照样能进来 —— 所以每个接口都在这里卡一道，
-     * 普通用户连列表都拉不到。
+     * 当前登录用户。策略数据按用户隔离，列表 / 单本账这些读接口登录即可（页面人人可看）；
+     * 新建 / 编辑 / 删除走 {@link #requireVipOrAdmin()}。
      */
     private static long requireUserId() {
         long userId = AuthContext.currentUserId();
         if (userId <= 0) {
             throw new IllegalArgumentException("请先登录");
         }
-        if (!AuthContext.isAdmin()) {
-            throw new IllegalArgumentException("量化策略仅对超管开放");
-        }
         return userId;
+    }
+
+    /** 创新功能的写操作门槛：页面人人可看，策略的增删改仅 VIP 与超管 */
+    private static void requireVipOrAdmin() {
+        if (!AuthContext.isVipOrAdmin()) {
+            throw new IllegalArgumentException("创新功能仅对 VIP 开放，如需使用请联系超管开通");
+        }
     }
 
     private static BigDecimal decimal(Object v) {

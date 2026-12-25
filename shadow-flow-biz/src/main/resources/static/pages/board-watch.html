@@ -113,7 +113,7 @@
     </div>
 </main>
 
-<script src="/js/common.js?v=20261224a"></script>
+<script src="/js/common.js?v=20261225a"></script>
 <script src="/js/stock-picker.js?v=20261011e"></script>
 <script>
     let cfg = null;
@@ -134,7 +134,7 @@
     async function reload() {
         const r = await api('/api/admin/board-watch/config', {method: 'GET'});
         if (!r || !r.success) {
-            showDeny('板块监控配置读取失败，只有超管能进出本页。');
+            showDeny('板块监控配置读取失败，请重新登录后再试。');
             return;
         }
         cfg = r.data;
@@ -341,11 +341,8 @@
         if (!(await requireLogin())) {
             return;
         }
-        // 板块监控是系统级配置，只有超管能配置
-        if (!isAdmin()) {
-            showDeny('只有超管能配置板块监控，当前账号是 ' + (ME.user && ME.user.username) + '。');
-            return;
-        }
+        // 板块监控归「创新功能」：页面所有登录用户都能看，保存由后端卡 VIP，
+        // 非 VIP 点保存时接口会报「创新功能仅对 VIP 开放」，前端不再拦
         await reload();
     })();
 </script>

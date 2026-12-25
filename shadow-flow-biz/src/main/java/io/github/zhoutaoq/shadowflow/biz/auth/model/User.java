@@ -37,6 +37,13 @@ public class User {
     private String githubLogin;
     private String role = ROLE_USER;
     private boolean enabled = true;
+    /**
+     * VIP 标识：创新功能（回测 / 盯盘 / 量化模拟 / 板块监控）的写操作门槛。
+     *
+     * <p>页面所有登录用户都能看，保存类操作只有 VIP 与超管放行 ——
+     * 超管天然全权限，{@code isVipOrAdmin()} 统一判。
+     */
+    private boolean vip;
     private String createTime;
     private String updateTime;
     private String lastLoginTime;
@@ -103,6 +110,14 @@ public class User {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public boolean isVip() {
+        return vip;
+    }
+
+    public void setVip(boolean vip) {
+        this.vip = vip;
     }
 
     public boolean isAdmin() {

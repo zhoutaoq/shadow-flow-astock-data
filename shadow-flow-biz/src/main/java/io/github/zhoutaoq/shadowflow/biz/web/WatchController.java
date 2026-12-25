@@ -64,9 +64,10 @@ public class WatchController {
         return ApiResponse.ok(buildData(store.snapshot(userId), userId));
     }
 
-    /** 保存当前登录用户的配置：先写内存再落盘 */
+    /** 保存当前登录用户的配置：先写内存再落盘。盯盘属创新功能，写操作仅 VIP 与超管 */
     @PutMapping("/config")
     public ApiResponse<Map<String, Object>> save(@RequestBody(required = false) WatchSettings body) {
+        requireVipOrAdmin();
         long userId = requireUserId();
         if (body == null) {
             return ApiResponse.fail("配置内容为空");
@@ -94,6 +95,13 @@ public class WatchController {
             throw new IllegalArgumentException("请先登录");
         }
         return userId;
+    }
+
+    /** 创新功能的写操作门槛：页面人人可看，保存仅 VIP 与超管 */
+    private static void requireVipOrAdmin() {
+        if (!AuthContext.isVipOrAdmin()) {
+            throw new IllegalArgumentException("创新功能仅对 VIP 开放，如需使用请联系超管开通");
+        }
     }
 
     private Map<String, Object> buildData(WatchSettings s, long userId) {

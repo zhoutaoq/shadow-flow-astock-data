@@ -116,6 +116,7 @@ public class FileUserRepository implements UserRepository, Reloadable {
             exist.setRole(user.getRole());
         }
         exist.setEnabled(user.isEnabled());
+        exist.setVip(user.isVip());
         exist.setUpdateTime(now);
         fresh.put(name.toLowerCase(), exist);
         rows = fresh;

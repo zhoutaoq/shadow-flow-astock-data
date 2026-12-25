@@ -37,9 +37,9 @@ public class DbUserRepository implements UserRepository {
     private static final Logger log = LoggerFactory.getLogger(DbUserRepository.class);
 
     private static final String TABLE = "shadowflow_user";
-    /** 老库升级（init 里的 ALTER）跑完后这两列一定在，统一列名免得各查询写散了 */
+    /** 老库升级（init 里的 ALTER）跑完后这些列一定在，统一列名免得各查询写散了 */
     private static final String COLUMNS = "id, username, password_hash, password_salt,"
-            + " github_id, github_login, role, enabled,"
+            + " github_id, github_login, role, enabled, vip,"
             + " create_time, update_time, last_login_time";
     private static final DateTimeFormatter DF = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -59,6 +59,9 @@ public class DbUserRepository implements UserRepository {
         exec("ALTER TABLE " + TABLE + " ADD COLUMN github_login VARCHAR(64) NULL"
                 + " COMMENT 'GitHub 登录名，纯展示' AFTER github_id");
         exec("ALTER TABLE " + TABLE + " ADD UNIQUE KEY uk_shadowflow_user_github (github_id)");
+        // 老库补列：vip 缺失时加上（创新功能的写操作门槛）。幂等 —— 新库由 schema.sql 建表时已带
+        exec("ALTER TABLE " + TABLE + " ADD COLUMN vip TINYINT NOT NULL DEFAULT 0"
+                + " COMMENT 'VIP 标识: 1-创新功能可用 0-只读' AFTER enabled");
         Long n = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + TABLE, Long.class);
         log.info("[auth] 数据库模式：{} 现有 {} 个用户", TABLE, n);
     }
@@ -120,8 +123,8 @@ public class DbUserRepository implements UserRepository {
         if (user.getId() == null) {
             KeyHolder holder = new GeneratedKeyHolder();
             final String insert = "INSERT INTO " + TABLE
-                    + " (username, password_hash, password_salt, github_id, github_login, role, enabled, create_time, update_time)"
-                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    + " (username, password_hash, password_salt, github_id, github_login, role, enabled, vip, create_time, update_time)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             jdbcTemplate.update(con -> {
                 PreparedStatement ps = con.prepareStatement(insert, Statement.RETURN_GENERATED_KEYS);
                 ps.setString(1, name);
@@ -131,8 +134,9 @@ public class DbUserRepository implements UserRepository {
                 ps.setString(5, user.getGithubLogin());
                 ps.setString(6, role);
                 ps.setInt(7, user.isEnabled() ? 1 : 0);
-                ps.setString(8, now);
+                ps.setInt(8, user.isVip() ? 1 : 0);
                 ps.setString(9, now);
+                ps.setString(10, now);
                 return ps;
             }, holder);
             Number key = holder.getKey();
@@ -144,8 +148,8 @@ public class DbUserRepository implements UserRepository {
         }
 
         jdbcTemplate.update("UPDATE " + TABLE
-                        + " SET username = ?, role = ?, enabled = ?, update_time = ? WHERE id = ?",
-                name, role, user.isEnabled() ? 1 : 0, now, user.getId());
+                        + " SET username = ?, role = ?, enabled = ?, vip = ?, update_time = ? WHERE id = ?",
+                name, role, user.isEnabled() ? 1 : 0, user.isVip() ? 1 : 0, now, user.getId());
         user.setUpdateTime(now);
         return user;
     }
@@ -214,6 +218,7 @@ public class DbUserRepository implements UserRepository {
         u.setGithubLogin(rs.getString("github_login"));
         u.setRole(rs.getString("role"));
         u.setEnabled(rs.getInt("enabled") == 1);
+        u.setVip(rs.getInt("vip") == 1);
         u.setCreateTime(time(rs.getTimestamp("create_time")));
         u.setUpdateTime(time(rs.getTimestamp("update_time")));
         u.setLastLoginTime(time(rs.getTimestamp("last_login_time")));

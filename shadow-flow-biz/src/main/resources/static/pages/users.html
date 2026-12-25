@@ -32,6 +32,9 @@
             border: 1px solid var(--border); color: var(--text-dim); white-space: nowrap;
         }
         .u-role.admin { color: var(--msg-info-fg); border-color: var(--primary); background: var(--bg-tint); }
+        /* VIP 标识：创新功能的写操作门槛，超管在操作列里切换 */
+        .u-role.vip { color: #B8860B; border-color: #B8860B; background: transparent; }
+        .u-role-wrap { display: inline-flex; align-items: center; gap: 5px; }
         /* 状态：小圆点 + 文案，比纯文字更快扫 */
         .u-state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); }
         .u-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); flex: 0 0 auto; }
@@ -76,7 +79,7 @@
             <tr data-page-node-id="iRlHqZP4dE4vV48aLc9i4L">
                 <th style="width:70px" data-page-node-id="EFWFdm2zqFVxr9NlOaXDKT">ID</th>
                 <th data-page-node-id="aNbPeUfEftdCV5bXqdDWmF">邮箱</th>
-                <th style="width:90px" data-page-node-id="4M1Oh7hJibvB5pamo1elTC">角色</th>
+                <th style="width:120px" data-page-node-id="4M1Oh7hJibvB5pamo1elTC">角色</th>
                 <th style="width:80px" data-page-node-id="VEMiuKc3P0y4b7me8XXicy">状态</th>
                 <th style="width:170px" data-page-node-id="D1bFUGwXbAeHv4WdDIxOrG">创建时间</th>
                 <th style="width:170px" data-page-node-id="vqYUrzMF7FAuY5624VXyJ2">最近登录</th>
@@ -89,7 +92,7 @@
     </section>
 </main>
 
-<script src="/js/common.js?v=20261224a"></script>
+<script src="/js/common.js?v=20261225a"></script>
 <script>
     var page = 1, size = 20, keyword = '';
 
@@ -119,8 +122,10 @@
                     + esc((u.username || '?').charAt(0)) + '</span>'
                     + esc(u.username) + (mine ? '<span class="u-me">当前账号</span>' : '')
                     + '</span></td>'
-                    + '<td><span class="u-role' + (u.admin ? ' admin' : '') + '">'
-                    + (u.admin ? '超管' : '成员') + '</span></td>'
+                    + '<td><span class="u-role-wrap"><span class="u-role' + (u.admin ? ' admin' : '') + '">'
+                    + (u.admin ? '超管' : '成员') + '</span>'
+                    + (u.vip ? '<span class="u-role vip">VIP</span>' : '')
+                    + '</span></td>'
                     + '<td><span class="u-state' + (u.enabled ? '' : ' off') + '">'
                     + '<i class="u-dot"></i>' + (u.enabled ? '正常' : '已停用') + '</span></td>'
                     + '<td class="u-time">' + esc(u.createTime || '—') + '</td>'
@@ -128,6 +133,9 @@
                     + '<td class="u-ops">'
                     + '<button class="btn-sm btn-ghost" onclick="openReset(' + u.id
                     + ',\'' + esc(u.username) + '\')">重置密码</button>'
+                    + (u.admin ? ''
+                        : '<button class="btn-sm btn-ghost" onclick="toggleVip(' + u.id
+                          + ',' + (!u.vip) + ')">' + (u.vip ? '取消VIP' : '设为VIP') + '</button>')
                     + (u.admin ? ''
                         : '<button class="btn-sm btn-ghost" onclick="impersonate(' + u.id
                           + ',\'' + esc(u.username) + '\')">代理登录</button>')
@@ -248,6 +256,16 @@
             btn.classList.remove('loading');
             btn.textContent = '保存新密码';
         }
+    }
+
+    /** VIP 开关：VIP 与超管才能用创新功能的写操作（保存配置 / 跑回测 / 策略增删改） */
+    async function toggleVip(id, vip) {
+        var r = await put('/api/admin/users/' + id + '/vip', {vip: vip});
+        if (!r || !r.success) {
+            return;
+        }
+        toast(r.message || (vip ? '已设为 VIP' : '已取消 VIP'), 'ok');
+        loadUsers();
     }
 
     /**

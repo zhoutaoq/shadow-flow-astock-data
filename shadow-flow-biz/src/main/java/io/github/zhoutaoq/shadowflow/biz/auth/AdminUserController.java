@@ -76,6 +76,21 @@ public class AdminUserController {
     }
 
     /**
+     * 设置 / 取消某人的 VIP 标识：VIP 与超管才能用创新功能的写操作（保存配置、跑回测等）。
+     */
+    @PutMapping("/{id}/vip")
+    public ApiResponse<Map<String, Object>> setVip(@PathVariable long id,
+                                                   @RequestBody(required = false) Map<String, Object> body) {
+        requireAdmin();
+        boolean vip = body != null && Boolean.parseBoolean(String.valueOf(body.get("vip")));
+        authService.setVip(id, vip);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", id);
+        data.put("vip", vip);
+        return ApiResponse.ok(data, vip ? "已设为 VIP" : "已取消 VIP");
+    }
+
+    /**
      * 代理登录：以指定用户的身份继续访问系统（v1.5.2）。
      *
      * <p>做法是<b>换一份该用户的登录态</b>而不是加一个"我现在是别人"的标志位 ——

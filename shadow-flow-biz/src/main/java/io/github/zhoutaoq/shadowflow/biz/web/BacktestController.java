@@ -35,9 +35,10 @@ public class BacktestController {
         this.service = service;
     }
 
-    /** 执行一次回测并落库 */
+    /** 执行一次回测并落库。回测属创新功能，跑回测 / 删除记录仅 VIP 与超管 */
     @PostMapping("/run")
     public ApiResponse<BacktestResult> run(@RequestBody BacktestRunRequest req) {
+        requireVipOrAdmin();
         if (req == null) {
             return ApiResponse.fail("回测参数不能为空");
         }
@@ -83,6 +84,7 @@ public class BacktestController {
     /** 删除某次回测（连带每日快照与交易明细） */
     @DeleteMapping("/{id}")
     public ApiResponse<Integer> delete(@PathVariable long id) {
+        requireVipOrAdmin();
         try {
             long userId = requireUserId();
             // 先确认这条归自己：否则「删掉了 0 行」也会回成功，看起来像删了别人的记录
@@ -106,6 +108,13 @@ public class BacktestController {
             throw new IllegalArgumentException("请先登录");
         }
         return userId;
+    }
+
+    /** 创新功能的写操作门槛：页面人人可看，跑回测 / 删除仅 VIP 与超管 */
+    private static void requireVipOrAdmin() {
+        if (!AuthContext.isVipOrAdmin()) {
+            throw new IllegalArgumentException("创新功能仅对 VIP 开放，如需使用请联系超管开通");
+        }
     }
 
     /** 取最内层异常的原因，避免只看到 JdbcTemplate 的包装异常 */

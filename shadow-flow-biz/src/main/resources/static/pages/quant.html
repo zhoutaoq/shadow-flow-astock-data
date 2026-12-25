@@ -231,7 +231,7 @@
     </div>
 </div>
 
-<script src="/js/common.js?v=20261224a"></script>
+<script src="/js/common.js?v=20261225a"></script>
 <script src="/js/stock-picker.js?v=20261019a"></script>
 <script src="/vendor/echarts.min.js"></script>
 <script>
@@ -258,11 +258,8 @@ function showGate(text, showLogin) {
         showGate('登录后才能使用量化策略。', true);
         return;
     }
-    // 菜单已经按超管隐藏，这里再拦一次：直接敲 URL 也不让进
-    if (!isAdmin()) {
-        showGate('量化策略仅对超管开放。', false);
-        return;
-    }
+    // 量化模拟归「创新功能」：页面所有登录用户都能看，策略的增删改由后端卡 VIP，
+    // 非 VIP 保存时接口会报「创新功能仅对 VIP 开放」，前端不再拦
     document.getElementById('gatePanel').style.display = 'none';
     document.getElementById('listPanel').style.display = '';
     if (isAdmin()) {

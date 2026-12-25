@@ -57,31 +57,41 @@ public class MenuConfigService {
      * 内置菜单：<b>key → 名称 / 地址 / 权限</b>，顺序即出厂顺序。
      *
      * <p>与前端 {@code js/common.js} 的 {@code NAV_ITEMS} 一一对应，两边都改才算加了一个菜单。
-     * 地址与权限只在这里，配置页拿不到也改不了。
+     * 地址与权限只在前端那份里，配置页拿不到也改不了。
      *
-     * <p>v1.7.9：超管那几项（系统配置 / 钉钉推送 / 用户管理 / 账户管理 / 数据迁移）收进
-     * 「系统管理」这个分组，作为它的二级菜单 —— 普通用户看不到分组，也就看不到里面的项。
+     * <p>四个一级分组：基本功能（匿名可用的看盘工具）/ 我的账户 / 创新功能（页面人人可看，
+     * 写操作由后端卡 VIP）/ 系统管理（超管专属）；概览与问题反馈是独立的一级项，
+     * 问题反馈按需求固定垫底。
      */
     private static final List<BuiltIn> BUILT_IN = Collections.unmodifiableList(Arrays.asList(
             new BuiltIn("home", "概览", "/"),
-            new BuiltIn("stock-list", "股票列表", "/pages/stock-list.html"),
-            new BuiltIn("chart", "K线查看", "/pages/chart.html"),
-            new BuiltIn("news", "实时资讯", "/pages/news.html"),
-            new BuiltIn("backtest", "策略回测", "/pages/backtest.html"),
-            new BuiltIn("watch", "盯盘", "/pages/watch.html"),
-            new BuiltIn("account", "我的账户", "/pages/account.html"),
-            new BuiltIn("feedback", "问题反馈", "/pages/feedback.html"),
+            new BuiltIn("basic", "基本功能", null, Arrays.asList(
+                    new BuiltIn("stock-list", "股票列表", "/pages/stock-list.html"),
+                    new BuiltIn("chart", "K线查看", "/pages/chart.html"),
+                    new BuiltIn("market-live", "实时行情查看", "/pages/market-live.html"),
+                    new BuiltIn("news", "实时资讯", "/pages/news.html")
+            )),
+            // 组 key 用 mine 而不是 account：与子项 account 撞 key 会让扁平索引互相覆盖
+            new BuiltIn("mine", "我的账户", null, Arrays.asList(
+                    new BuiltIn("account", "我的账户", "/pages/account.html")
+            )),
+            new BuiltIn("innovate", "创新功能", null, Arrays.asList(
+                    new BuiltIn("backtest", "策略回测", "/pages/backtest.html"),
+                    new BuiltIn("watch", "盯盘", "/pages/watch.html"),
+                    new BuiltIn("quant", "量化模拟", "/pages/quant.html"),
+                    // 板块异动监控：系统级单份配置，与盯盘（每人一份）是两条独立链路
+                    new BuiltIn("board-watch", "板块监控", "/pages/board-watch.html")
+            )),
             new BuiltIn("admin", "系统管理", null, Arrays.asList(
                     new BuiltIn("system", "系统配置", "/pages/system.html"),
                     new BuiltIn("push", "钉钉推送", "/pages/push.html"),
-                    // 板块异动监控：系统级单份配置，与盯盘（每人一份）是两条独立链路
-                    new BuiltIn("board-watch", "板块监控", "/pages/board-watch.html"),
                     new BuiltIn("users", "用户管理", "/pages/users.html"),
                     // v1.7.9：超管按用户查看账户与持仓，只读、卡片展示，不用代理登录
                     new BuiltIn("admin-accounts", "账户管理", "/pages/admin-accounts.html"),
                     // v1.7.4：超管按维度搬数据（导出 zip / 导入覆盖），入口只对超管可见
                     new BuiltIn("migrate", "数据迁移", "/pages/migrate.html")
-            ))
+            )),
+            new BuiltIn("feedback", "问题反馈", "/pages/feedback.html")
     ));
 
     private final SysConfigRepository configs;

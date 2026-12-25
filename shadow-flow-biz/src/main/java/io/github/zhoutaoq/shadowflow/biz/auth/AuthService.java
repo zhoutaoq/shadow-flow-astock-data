@@ -324,6 +324,22 @@ public class AuthService {
         log.info("[auth] {} 的密码已被重置，已作废 {} 个登录态", u.getUsername(), killed);
     }
 
+    /**
+     * 设置 / 取消某人的 VIP 标识（超管在用户管理页操作）。
+     *
+     * <p>VIP 是创新功能（回测 / 盯盘 / 量化模拟 / 板块监控）写操作的门槛；
+     * 每次请求都从仓储现读用户，改完下一个请求即生效，不用重新登录。
+     */
+    public void setVip(long userId, boolean vip) {
+        User u = users.findById(userId);
+        if (u == null) {
+            throw new IllegalArgumentException("用户不存在");
+        }
+        u.setVip(vip);
+        users.save(u);
+        log.info("[auth] {} 的 VIP 标识已设置为 {}", u.getUsername(), vip);
+    }
+
     /** 用户分页（外发视图，不含密码哈希） */
     public PageResult<UserView> userPage(int page, int size, String keyword) {
         PageResult<User> raw = users.page(page, size, keyword);
