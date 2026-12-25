@@ -103,9 +103,39 @@ public class AssetStore {
         persist(userId, s);
     }
 
+    /** 落一份当日的合计行快照（同日覆盖）：合计明细与走势看的就是这份记录 */
+    public synchronized void recordTotalSnapshot(long userId, AssetSettings.TotalSnapshot snap) {
+        if (snap == null || snap.getDate() == null) {
+            return;
+        }
+        AssetSettings s = get(userId);
+        List<AssetSettings.TotalSnapshot> snaps = new ArrayList<>();
+        for (AssetSettings.TotalSnapshot old : s.getTotalSnapshots()) {
+            if (old.getDate() != null && !old.getDate().equals(snap.getDate())) {
+                snaps.add(old);
+            }
+        }
+        snaps.add(snap);
+        snaps.sort(Comparator.comparing(AssetSettings.TotalSnapshot::getDate));
+        while (snaps.size() > SNAPSHOT_DAYS) {
+            snaps.remove(0);
+        }
+        s.setTotalSnapshots(snaps);
+        persist(userId, s);
+    }
+
     /** 权益行按天明细（日期升序）：落盘值原样返回，不做实时重算 */
     public synchronized List<AssetSettings.EquitySnapshot> equityHistory(long userId) {
         return copyEquity(get(userId).getEquitySnapshots());
+    }
+
+    /** 合计行按天明细（日期升序）：落盘值原样返回 */
+    public synchronized List<AssetSettings.TotalSnapshot> totalHistory(long userId) {
+        List<AssetSettings.TotalSnapshot> out = new ArrayList<>();
+        for (AssetSettings.TotalSnapshot s : get(userId).getTotalSnapshots()) {
+            out.add(new AssetSettings.TotalSnapshot(s.getDate(), s.getInitial(), s.getTotalValue(), s.getProfit()));
+        }
+        return out;
     }
 
     /** 某个手工项的变更明细（日期升序）：名称没匹配过返回空表 */
@@ -273,6 +303,11 @@ public class AssetStore {
         }
         copy.setSnapshots(snaps);
         copy.setEquitySnapshots(copyEquity(s.getEquitySnapshots()));
+        List<AssetSettings.TotalSnapshot> totals = new ArrayList<>(s.getTotalSnapshots().size());
+        for (AssetSettings.TotalSnapshot t : s.getTotalSnapshots()) {
+            totals.add(new AssetSettings.TotalSnapshot(t.getDate(), t.getInitial(), t.getTotalValue(), t.getProfit()));
+        }
+        copy.setTotalSnapshots(totals);
         List<AssetSettings.ChangeRecord> logs = new ArrayList<>(s.getChangeLog().size());
         for (AssetSettings.ChangeRecord r : s.getChangeLog()) {
             logs.add(new AssetSettings.ChangeRecord(r.getDate(), r.getName(), r.getInitial(), r.getMarketValue()));

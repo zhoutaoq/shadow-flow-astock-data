@@ -103,6 +103,8 @@ public class AssetController {
         }
         Map<String, Object> total = row("合计", "total", sumInitial, totalMv, sumProfit,
                 percentOf(sumProfit, sumInitial), sumDaily, BigDecimal.valueOf(100));
+        // 合计行同样按天落盘（需求：合计保存每天的结果），明细与走势同权益行一个口径
+        store.recordTotalSnapshot(userId, new AssetSettings.TotalSnapshot(today, sumInitial, totalMv, sumProfit));
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", rows);
@@ -146,6 +148,11 @@ public class AssetController {
         if ("equity".equals(type)) {
             for (AssetSettings.EquitySnapshot s : store.equityHistory(userId)) {
                 rows.add(row(s.getDate(), "equity", nz(s.getInitial()), nz(s.getTotalValue()),
+                        nz(s.getProfit()), null, null, null));
+            }
+        } else if ("total".equals(type)) {
+            for (AssetSettings.TotalSnapshot s : store.totalHistory(userId)) {
+                rows.add(row(s.getDate(), "total", nz(s.getInitial()), nz(s.getTotalValue()),
                         nz(s.getProfit()), null, null, null));
             }
         } else if ("manual".equals(type)) {

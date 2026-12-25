@@ -31,6 +31,9 @@ public class AssetSettings {
     /** 权益行每日快照：页面每次查看落当日一条（同日覆盖），盈亏明细按天看的就是它 */
     private List<EquitySnapshot> equitySnapshots = new ArrayList<>();
 
+    /** 合计行每日快照：全部资产（权益 + 手工）当天的期初 / 总市值 / 总盈亏，供合计明细与走势 */
+    private List<TotalSnapshot> totalSnapshots = new ArrayList<>();
+
     /** 手工项人为变更记录：按「日期 + 名称」合并，一天改多次只留当天最后一次 */
     private List<ChangeRecord> changeLog = new ArrayList<>();
 
@@ -56,6 +59,14 @@ public class AssetSettings {
 
     public void setEquitySnapshots(List<EquitySnapshot> equitySnapshots) {
         this.equitySnapshots = equitySnapshots == null ? new ArrayList<>() : equitySnapshots;
+    }
+
+    public List<TotalSnapshot> getTotalSnapshots() {
+        return totalSnapshots;
+    }
+
+    public void setTotalSnapshots(List<TotalSnapshot> totalSnapshots) {
+        this.totalSnapshots = totalSnapshots == null ? new ArrayList<>() : totalSnapshots;
     }
 
     public List<ChangeRecord> getChangeLog() {
@@ -156,6 +167,60 @@ public class AssetSettings {
         }
 
         public EquitySnapshot(String date, BigDecimal initial, BigDecimal totalValue, BigDecimal profit) {
+            this.date = date;
+            this.initial = initial;
+            this.totalValue = totalValue;
+            this.profit = profit;
+        }
+
+        public String getDate() {
+            return date;
+        }
+
+        public void setDate(String date) {
+            this.date = date;
+        }
+
+        public BigDecimal getInitial() {
+            return initial;
+        }
+
+        public void setInitial(BigDecimal initial) {
+            this.initial = initial;
+        }
+
+        public BigDecimal getTotalValue() {
+            return totalValue;
+        }
+
+        public void setTotalValue(BigDecimal totalValue) {
+            this.totalValue = totalValue;
+        }
+
+        public BigDecimal getProfit() {
+            return profit;
+        }
+
+        public void setProfit(BigDecimal profit) {
+            this.profit = profit;
+        }
+    }
+
+    /** 合计行某一天的快照：权益 + 手工全部资产当天的合计口径，落盘后不再重算 */
+    public static class TotalSnapshot {
+
+        private String date;
+        /** 当日合计期初（权益期初 + 手工期初） */
+        private BigDecimal initial = BigDecimal.ZERO;
+        /** 当日合计总市值 */
+        private BigDecimal totalValue = BigDecimal.ZERO;
+        /** 当日合计总盈亏 */
+        private BigDecimal profit = BigDecimal.ZERO;
+
+        public TotalSnapshot() {
+        }
+
+        public TotalSnapshot(String date, BigDecimal initial, BigDecimal totalValue, BigDecimal profit) {
             this.date = date;
             this.initial = initial;
             this.totalValue = totalValue;

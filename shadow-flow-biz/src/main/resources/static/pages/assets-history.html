@@ -12,7 +12,10 @@
     <style>
         .h-table { width: 100%; }
         .h-table th, .h-table td { padding: 8px 10px; }
-        .h-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .h-num {
+            text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+            font-size: 15px; font-weight: 600;
+        }
         .h-up { color: #E02020; }
         .h-down { color: #12A150; }
         .h-flat { color: var(--text-dim); }
@@ -84,8 +87,10 @@
 <script src="/vendor/echarts.min.js"></script>
 <script>
     const qs = new URLSearchParams(location.search);
-    const type = qs.get('type') === 'manual' ? 'manual' : 'equity';
+    const type = ['equity', 'manual', 'total'].indexOf(qs.get('type')) >= 0 ? qs.get('type') : 'equity';
     const name = qs.get('name') || '';
+    /** 权益与合计同构（都有当日盈亏），只有手工项走变更明细形态 */
+    const likeEquity = type !== 'manual';
     const size = 20;
 
     /** 服务端升序返回；rows 永远保持升序，表格按 desc 决定展示方向 */
@@ -111,14 +116,14 @@
             return;
         }
         rows = r.data || [];
-        // 权益行的当日盈亏 = 当日市值 − 前一天的市值（升序相邻相减，首日没有前值）
-        if (type === 'equity') {
+        // 当日盈亏 = 当日市值 − 前一天的市值（升序相邻相减，首日没有前值）
+        if (likeEquity) {
             rows.forEach((it, i) => {
                 it.daily = i > 0 ? Number(it.marketValue) - Number(rows[i - 1].marketValue) : null;
             });
         }
         document.getElementById('pageTitle').textContent =
-            (type === 'equity' ? '中国权益资产' : name) + ' · 按天明细';
+            (type === 'equity' ? '中国权益资产' : (type === 'total' ? '资产合计' : name)) + ' · 按天明细';
         render();
     }
 
@@ -132,9 +137,9 @@
         const total = list.length;
         const slice = list.slice((page - 1) * size, page * size);
         // 手工项没有「当日盈亏」口径（只有变更明细），该列整列隐藏
-        document.getElementById('dailyHead').style.display = type === 'equity' ? '' : 'none';
-        const dailyCell = it => '<td class="h-num"' + (type === 'equity' ? '' : ' style="display:none"') + '>'
-            + (type === 'equity' ? (it.daily == null ? '—' : paint(it.daily)) : '') + '</td>';
+        document.getElementById('dailyHead').style.display = likeEquity ? '' : 'none';
+        const dailyCell = it => '<td class="h-num"' + (likeEquity ? '' : ' style="display:none"') + '>'
+            + (likeEquity ? (it.daily == null ? '—' : paint(it.daily)) : '') + '</td>';
         const body = slice.map(it => '<tr>'
             + '<td>' + esc(it.date) + '</td>'
             + '<td class="h-num">' + paint(it.initial) + '</td>'
@@ -142,6 +147,10 @@
             + '<td class="h-num">' + paint(it.profit) + '</td>'
             + dailyCell(it)
             + '</tr>').join('');
+        const empty = document.querySelector('#tbody td.empty');
+        if (empty) {
+            empty.colSpan = likeEquity ? 5 : 4;
+        }
         document.getElementById('tbody').innerHTML = body
             || '<tr><td class="empty" colspan="5">还没有记录：每天打开「我的资产」自动落一条权益快照，保存一次手工项落一条变更</td></tr>';
         renderPager(document.getElementById('hPager'), page, size, total, p => {
@@ -176,7 +185,7 @@
             smooth: true,
             showSymbol: rows.length <= 30
         }];
-        if (type === 'equity') {
+        if (likeEquity) {
             series.push({
                 name: '总盈亏',
                 type: 'line',

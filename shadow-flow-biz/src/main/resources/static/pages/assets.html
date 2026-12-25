@@ -13,16 +13,30 @@
         /* 资产表：数值列统一右对齐 + 等宽数字，涨红跌绿沿用站内约定 */
         .a-table { width: 100%; }
         .a-table th, .a-table td { padding: 8px 10px; }
-        .a-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .a-num {
+            text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+            font-size: 15px; font-weight: 600;
+        }
         .a-up { color: #E02020; }
         .a-down { color: #12A150; }
         .a-flat { color: var(--text-dim); }
         .a-note { font-size: var(--fs-11); color: var(--text-dim); }
-        .a-ops { width: 210px; text-align: right; }
+        .a-ops { width: 200px; text-align: right; white-space: nowrap; }
         .a-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
         .a-toolbar .grow { flex: 1; }
         /* 行名点开按天明细（子页面） */
         .a-link { cursor: pointer; color: var(--primary); border-bottom: 1px dashed var(--primary); }
+        /* 占比图与构成表左右两栏，窄屏折回上下；表过宽时卡内横向滚动 */
+        .a-cols {
+            display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+            gap: 14px; align-items: start;
+        }
+        @media (max-width: 980px) {
+            .a-cols { grid-template-columns: 1fr; }
+        }
+        .a-scroll { overflow-x: auto; }
+        /* 页头摘要徽标里的数字同步加大加粗 */
+        .wsum .wchip { font-weight: 600; font-size: 14px; }
         /* 编辑弹窗里的表单字段（站内弹窗通用结构，字段样式页内自带） */
         .m-field { margin-bottom: 12px; }
         .m-field label { display: block; font-size: var(--fs-12); color: var(--text-dim); margin-bottom: 5px; }
@@ -53,6 +67,9 @@
             </div>
         </div>
 
+        <!-- 占比与构成左右两栏 -->
+        <div class="a-cols">
+
         <!-- 资产占比：环形图，按当前市值算各资产项目的份额 -->
         <section class="wcard wcard-f">
             <header class="wcard-hd">
@@ -71,7 +88,7 @@
                 <h2>资产构成</h2>
                 <span class="wcard-note" id="dayNote"></span>
             </header>
-            <div class="wcard-bd">
+            <div class="wcard-bd a-scroll">
                 <div class="a-toolbar">
                     <span class="a-note grow">「中国权益资产」= 所有账户合集，随「我的账户」自动更新；其余资产只填期初与当前市值，盈亏、收益率、占比自动计算。编辑走弹窗，明细点行名进子页面。</span>
                     <button type="button" class="btn-ghost btn-sm" onclick="openEditor()">
@@ -95,6 +112,8 @@
                 </table>
             </div>
         </section>
+
+        </div>
     </div>
 </main>
 
@@ -155,14 +174,15 @@
         }
         const t = data.total || {};
         rows.push('<tr>'
-            + '<td><b>' + esc(t.name || '合计') + '</b></td>'
+            + '<td><span class="a-link" data-act="history" data-type="total" data-name="">'
+            + esc(t.name || '合计') + '</span></td>'
             + '<td class="a-num">' + paint(t.initial) + '</td>'
             + '<td class="a-num">' + paint(t.marketValue) + '</td>'
             + '<td class="a-num">' + paint(t.profit) + '</td>'
             + '<td class="a-num">' + (t.profitRate == null ? '—' : paint(t.profitRate, pctText(t.profitRate))) + '</td>'
             + '<td class="a-num">' + (t.dailyProfit == null ? '—' : paint(t.dailyProfit)) + '</td>'
             + '<td class="a-num">100.00%</td>'
-            + '<td class="a-ops"></td>'
+            + '<td class="a-ops"><button class="btn-sm btn-ghost" data-act="history" data-type="total" data-name="">明细</button></td>'
             + '</tr>');
         tbody.innerHTML = rows.join('');
 
