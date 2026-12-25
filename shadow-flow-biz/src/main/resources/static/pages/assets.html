@@ -18,15 +18,19 @@
         .a-down { color: #12A150; }
         .a-flat { color: var(--text-dim); }
         .a-note { font-size: var(--fs-11); color: var(--text-dim); }
-        .a-input { width: 130px; text-align: right; }
-        .a-name { width: 130px; }
-        .a-ops { width: 40px; text-align: center; }
+        .a-ops { width: 210px; text-align: right; }
         .a-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
         .a-toolbar .grow { flex: 1; }
-        /* 行名可点开按天明细 */
+        /* 行名点开按天明细（子页面） */
         .a-link { cursor: pointer; color: var(--primary); border-bottom: 1px dashed var(--primary); }
-        #historyMask .modal { width: 620px; max-width: 96vw; }
-        #historyMask table { margin-top: 10px; }
+        /* 编辑弹窗里的表单字段（站内弹窗通用结构，字段样式页内自带） */
+        .m-field { margin-bottom: 12px; }
+        .m-field label { display: block; font-size: var(--fs-12); color: var(--text-dim); margin-bottom: 5px; }
+        .m-field input {
+            width: 100%; box-sizing: border-box; padding: 8px 10px;
+            border-radius: var(--r-ctl); border: 1px solid var(--border);
+            background: var(--bg-input); color: var(--text);
+        }
     </style>
 </head>
 <body>
@@ -46,7 +50,6 @@
             </div>
             <div class="whead-r">
                 <button class="btn-ghost" onclick="reload()">重新载入</button>
-                <button onclick="save()" id="btnSave">保存</button>
             </div>
         </div>
 
@@ -58,8 +61,8 @@
             </header>
             <div class="wcard-bd">
                 <div class="a-toolbar">
-                    <span class="a-note grow">「中国权益资产」= 所有账户合集，随「我的账户」自动更新；其余资产只填期初与当前市值，盈亏、收益率、占比自动计算。保存由后端校验 VIP。</span>
-                    <button type="button" class="btn-ghost btn-sm" onclick="addItem()">
+                    <span class="a-note grow">「中国权益资产」= 所有账户合集，随「我的账户」自动更新；其余资产只填期初与当前市值，盈亏、收益率、占比自动计算。编辑走弹窗，明细点行名进子页面。</span>
+                    <button type="button" class="btn-ghost btn-sm" onclick="openEditor()">
                         <span aria-hidden="true">＋</span> 添加资产项
                     </button>
                 </div>
@@ -73,33 +76,19 @@
                         <th class="a-num">收益率</th>
                         <th class="a-num">每日盈亏</th>
                         <th class="a-num">占比</th>
-                        <th class="a-ops"></th>
+                        <th class="a-ops">操作</th>
                     </tr>
                     </thead>
                     <tbody id="tbody"></tbody>
                 </table>
             </div>
         </section>
-
-        <!-- 未保存时的浮动操作条 -->
-        <div class="save-bar" id="saveBar">
-            <span class="save-bar-txt"><i class="dot" aria-hidden="true"></i>有未保存的更改</span>
-            <button class="btn-ghost" onclick="reload()">放弃</button>
-            <button onclick="save()">保存</button>
-        </div>
     </div>
 </main>
 
-<script src="/js/common.js?v=20261225b"></script>
-<script src="/js/stock-picker.js?v=20261011e"></script>
+<script src="/js/common.js?v=20261225c"></script>
 <script>
     let data = null;
-    let dirty = false;
-
-    function setDirty(v) {
-        dirty = v;
-        document.getElementById('saveBar').classList.toggle('show', v);
-    }
 
     /** 金额文本：null 显示 —，两位小数千分位 */
     function fmt(v) {
@@ -131,20 +120,23 @@
         const rows = [];
         for (const it of (data.items || [])) {
             const equity = it.type === 'equity';
+            const act = 'data-type="' + it.type + '" data-name="' + esc(it.name) + '"';
             rows.push('<tr>'
-                + '<td><span class="a-link" data-type="' + it.type + '" data-name="' + esc(it.name) + '">'
+                + '<td><span class="a-link" data-act="history" ' + act + '>'
                 + esc(it.name) + '</span>'
                 + (equity ? '<div class="a-note">所有账户合集（持仓市值 + 可用金额）</div>' : '')
                 + '</td>'
-                + '<td class="a-num">' + (equity ? paint(it.initial) : '<input class="a-input" type="number" min="0" step="0.01" value="' + (it.initial || 0) + '" data-f="initial" inputmode="decimal">') + '</td>'
-                + '<td class="a-num">' + (equity ? paint(it.marketValue) : '<input class="a-input" type="number" min="0" step="0.01" value="' + (it.marketValue || 0) + '" data-f="marketValue" inputmode="decimal">') + '</td>'
+                + '<td class="a-num">' + paint(it.initial) + '</td>'
+                + '<td class="a-num">' + paint(it.marketValue) + '</td>'
                 + '<td class="a-num">' + paint(it.profit) + '</td>'
                 + '<td class="a-num">' + (it.profitRate == null ? '—' : paint(it.profitRate, pctText(it.profitRate))) + '</td>'
                 + '<td class="a-num">' + (it.dailyProfit == null ? '—' : paint(it.dailyProfit)) + '</td>'
                 + '<td class="a-num">' + (it.weight == null ? '—' : pctText(it.weight)) + '</td>'
                 + '<td class="a-ops">'
-                + (equity ? '' : '<button type="button" class="btn-ghost btn-sm" aria-label="删除该资产项" onclick="delItem(this)">'
-                    + '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>')
+                + '<button class="btn-sm btn-ghost" data-act="history" ' + act + '>明细</button>'
+                + (equity ? '' :
+                    '<button class="btn-sm btn-ghost" data-act="editor" ' + act + '>编辑</button>'
+                    + '<button class="btn-sm btn-ghost" data-act="remove" ' + act + '>删除</button>')
                 + '</td>'
                 + '</tr>');
         }
@@ -164,118 +156,9 @@
         document.getElementById('dayNote').textContent = data.dayStarted
             ? '今日盘中口径' : '今日未开盘：每日盈亏按 0 计';
         updateSummary();
-        bindInputs();
-        setDirty(false);
     }
 
-    /** 表单改动标脏；输入框与「行名点开明细」每次渲染后重新绑定 */
-    function bindInputs() {
-        document.querySelectorAll('#tbody input').forEach(inp => {
-            inp.addEventListener('input', () => setDirty(true));
-        });
-        document.querySelectorAll('#tbody .a-link').forEach(el => {
-            el.addEventListener('click', () => openHistory(el.dataset.type, el.dataset.name));
-        });
-    }
-
-    /* ==================== 按天明细弹窗 ==================== */
-
-    function ensureHistoryMask() {
-        let mask = document.getElementById('historyMask');
-        if (mask) {
-            return mask;
-        }
-        mask = document.createElement('div');
-        mask.className = 'mask';
-        mask.id = 'historyMask';
-        mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="按天明细">'
-            + '<h3 id="histTitle"></h3>'
-            + '<div style="max-height:60vh;overflow:auto">'
-            + '<table class="grid a-table"><thead id="histHead"></thead><tbody id="histBody"></tbody></table>'
-            + '</div>'
-            + '<div class="modal-actions"><button class="btn-ghost" onclick="closeHistory()">关闭</button></div>'
-            + '</div>';
-        document.body.appendChild(mask);
-        mask.addEventListener('mousedown', e => {
-            if (e.target === mask) {
-                closeHistory();
-            }
-        });
-        return mask;
-    }
-
-    function closeHistory() {
-        const mask = document.getElementById('historyMask');
-        if (mask) {
-            mask.classList.remove('show');
-        }
-    }
-
-    /**
-     * 按天明细：权益行是每日快照（打开本页时落一条），手工行是人为变更（当天最后一次为准）。
-     * 最新一天排最上面。
-     */
-    async function openHistory(type, name) {
-        const q = 'type=' + encodeURIComponent(type) + (name ? '&name=' + encodeURIComponent(name) : '');
-        const r = await get('/api/assets/history?' + q);
-        if (!r || !r.success) {
-            return;
-        }
-        const rows = (r.data || []).slice().reverse();
-        const mask = ensureHistoryMask();
-        document.getElementById('histTitle').textContent =
-            (type === 'equity' ? '中国权益资产' : name) + ' · 按天明细（' + rows.length + ' 天）';
-        document.getElementById('histHead').innerHTML = type === 'equity'
-            ? '<tr><th>日期</th><th class="a-num">期初</th><th class="a-num">当前市值</th><th class="a-num">总盈亏</th><th class="a-num">当日盈亏</th></tr>'
-            : '<tr><th>日期</th><th class="a-num">期初</th><th class="a-num">当前市值</th><th class="a-num">盈亏</th></tr>';
-        const body = [];
-        let prevMv = null;
-        for (const it of rows) {
-            if (type === 'equity') {
-                // 当日盈亏 = 当日市值 − 上一条记录的市值；首条没有前值，显示 —
-                const daily = prevMv == null ? null : Number(it.marketValue) - prevMv;
-                body.push('<tr><td>' + esc(it.date) + '</td>'
-                    + '<td class="a-num">' + paint(it.initial) + '</td>'
-                    + '<td class="a-num">' + paint(it.marketValue) + '</td>'
-                    + '<td class="a-num">' + paint(it.profit) + '</td>'
-                    + '<td class="a-num">' + (daily == null ? '—' : paint(daily)) + '</td></tr>');
-                prevMv = Number(it.marketValue);
-            } else {
-                body.push('<tr><td>' + esc(it.date) + '</td>'
-                    + '<td class="a-num">' + paint(it.initial) + '</td>'
-                    + '<td class="a-num">' + paint(it.marketValue) + '</td>'
-                    + '<td class="a-num">' + paint(it.profit) + '</td></tr>');
-            }
-        }
-        document.getElementById('histBody').innerHTML = body.join('')
-            || '<tr><td class="empty" colspan="5">还没有记录：每天打开本页自动落一条权益快照，保存一次手工项落一条变更</td></tr>';
-        mask.classList.add('show');
-    }
-
-    function addItem() {
-        const tbody = document.getElementById('tbody');
-        const totalRow = tbody.querySelector('tr:last-child');
-        const row = document.createElement('tr');
-        row.innerHTML =
-            '<td><input class="a-name" type="text" maxlength="20" placeholder="资产项名称" aria-label="资产项名称"></td>'
-            + '<td class="a-num"><input class="a-input" type="number" min="0" step="0.01" value="0" data-f="initial" inputmode="decimal"></td>'
-            + '<td class="a-num"><input class="a-input" type="number" min="0" step="0.01" value="0" data-f="marketValue" inputmode="decimal"></td>'
-            + '<td class="a-num">—</td><td class="a-num">—</td><td class="a-num">—</td><td class="a-num">—</td>'
-            + '<td class="a-ops"><button type="button" class="btn-ghost btn-sm" aria-label="删除该资产项" onclick="delItem(this)">'
-            + '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td>';
-        tbody.insertBefore(row, totalRow);
-        row.querySelector('input').addEventListener('input', () => setDirty(true));
-        row.querySelectorAll('input[data-f]').forEach(inp => inp.addEventListener('input', () => setDirty(true)));
-        setDirty(true);
-        row.querySelector('input').focus();
-    }
-
-    function delItem(btn) {
-        btn.closest('tr').remove();
-        setDirty(true);
-    }
-
-    /** 页头摘要：合计市值 + 今日盈亏 */
+    /** 页头摘要：合计市值 + 总盈亏 + 今日盈亏 */
     function updateSummary() {
         const t = data ? (data.total || {}) : {};
         document.getElementById('wsum').innerHTML =
@@ -284,37 +167,108 @@
             + '<span class="wchip">今日 ' + (t.dailyProfit == null ? '—' : fmt(t.dailyProfit) + ' 元') + '</span>';
     }
 
-    /** 收集手工行：名称必填；权益行（只读）不参与提交 */
-    function collectItems() {
-        const out = [];
-        for (const tr of document.querySelectorAll('#tbody tr')) {
-            const nameInput = tr.querySelector('.a-name');
-            if (!nameInput) {
-                continue; // 权益行没有名称输入框
-            }
-            const name = nameInput.value.trim();
-            if (!name) {
-                toast('资产项名称不能为空', 'err');
-                return null;
-            }
-            out.push({
-                name: name,
-                initial: parseFloat(tr.querySelector('input[data-f="initial"]').value) || 0,
-                marketValue: parseFloat(tr.querySelector('input[data-f="marketValue"]').value) || 0
-            });
+    /** 按天明细：子页面分页展示 + 走势图 */
+    function openHistory(type, name) {
+        location.href = '/pages/assets-history.html?type=' + encodeURIComponent(type)
+            + (name ? '&name=' + encodeURIComponent(name) : '');
+    }
+
+    // 行内操作事件委托：按钮/行名都带 data-act，名字经 dataset 回读免拼转义
+    document.getElementById('tbody').addEventListener('click', e => {
+        const el = e.target.closest('[data-act]');
+        if (!el) {
+            return;
         }
-        return out;
+        const type = el.dataset.type;
+        const name = el.dataset.name;
+        if (el.dataset.act === 'history') {
+            openHistory(type, name);
+        } else if (el.dataset.act === 'editor') {
+            openEditor(name);
+        } else if (el.dataset.act === 'remove') {
+            removeItem(name);
+        }
+    });
+
+    /* ==================== 编辑弹窗（新增 / 修改手工项） ==================== */
+
+    /** 当前手工项的可提交形态（权益行不参与） */
+    function manualItems() {
+        return (data.items || []).filter(i => i.type === 'manual')
+            .map(i => ({name: i.name, initial: i.initial, marketValue: i.marketValue}));
+    }
+
+    function openEditor(oldName) {
+        const editing = oldName ? (manualItems().find(i => i.name === oldName) || {name: oldName, initial: 0, marketValue: 0}) : null;
+        let mask = document.getElementById('editorMask');
+        if (!mask) {
+            mask = document.createElement('div');
+            mask.className = 'mask';
+            mask.id = 'editorMask';
+            mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="编辑资产项">'
+                + '<h3 id="edTitle"></h3>'
+                + '<div class="m-field"><label for="edName">资产项名称</label>'
+                + '<input type="text" id="edName" maxlength="20" placeholder="如：存款 / 债券 / 黄金"></div>'
+                + '<div class="m-field"><label for="edInitial">期初（元）</label>'
+                + '<input type="number" id="edInitial" min="0" step="0.01" inputmode="decimal"></div>'
+                + '<div class="m-field"><label for="edMv">当前市值（元）</label>'
+                + '<input type="number" id="edMv" min="0" step="0.01" inputmode="decimal"></div>'
+                + '<div class="modal-actions">'
+                + '<button class="btn-ghost" onclick="closeEditor()">取消</button>'
+                + '<button id="edSave">保存</button>'
+                + '</div></div>';
+            document.body.appendChild(mask);
+            mask.addEventListener('mousedown', e => {
+                if (e.target === mask) {
+                    closeEditor();
+                }
+            });
+            mask.querySelector('#edSave').addEventListener('click', submitEditor);
+        }
+        // 编辑态记在弹窗上：保存时按原名替换
+        mask.dataset.editing = oldName == null ? '' : oldName;
+        document.getElementById('edTitle').textContent = oldName ? '编辑资产项：' + oldName : '添加资产项';
+        document.getElementById('edName').value = editing ? editing.name : '';
+        document.getElementById('edInitial').value = editing ? editing.initial : 0;
+        document.getElementById('edMv').value = editing ? editing.marketValue : 0;
+        mask.classList.add('show');
+        setTimeout(() => document.getElementById('edName').focus(), 60);
+    }
+
+    function closeEditor() {
+        const mask = document.getElementById('editorMask');
+        if (mask) {
+            mask.classList.remove('show');
+        }
     }
 
     let saving = false;
 
-    async function save() {
+    async function submitEditor() {
         if (saving) {
             return;
         }
-        const items = collectItems();
-        if (!items) {
-            return;
+        const mask = document.getElementById('editorMask');
+        const name = document.getElementById('edName').value.trim();
+        if (!name) {
+            return toast('资产项名称不能为空', 'err');
+        }
+        const initial = parseFloat(document.getElementById('edInitial').value) || 0;
+        const marketValue = parseFloat(document.getElementById('edMv').value) || 0;
+        const original = mask.dataset.editing || null;
+        const items = manualItems();
+        if (items.some(i => i.name === name && i.name !== original)) {
+            return toast('资产项「' + name + '」已存在', 'err');
+        }
+        if (original) {
+            const hit = items.find(i => i.name === original);
+            if (hit) {
+                hit.name = name;
+                hit.initial = initial;
+                hit.marketValue = marketValue;
+            }
+        } else {
+            items.push({name: name, initial: initial, marketValue: marketValue});
         }
         saving = true;
         let r;
@@ -326,7 +280,21 @@
         if (!r || !r.success) {
             return;
         }
-        toast('已保存：' + items.length + ' 项资产', 'ok');
+        closeEditor();
+        toast('已保存：' + name, 'ok');
+        await reload();
+    }
+
+    async function removeItem(name) {
+        if (!confirm('删除资产项「' + name + '」？历史明细会保留。')) {
+            return;
+        }
+        const items = manualItems().filter(i => i.name !== name);
+        const r = await put('/api/assets/items', {items: items});
+        if (!r || !r.success) {
+            return;
+        }
+        toast('已删除：' + name, 'ok');
         await reload();
     }
 

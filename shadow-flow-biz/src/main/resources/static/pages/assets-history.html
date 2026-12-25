@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script>try{var t=localStorage.getItem("shadowflow_theme")||localStorage.getItem("jn_theme");if(t!=="light"&&t!=="dark"){var h=new Date().getHours();t=(h>=6&&h<18)?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+    <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+    <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+    <title>资产明细</title>
+    <link rel="stylesheet" href="/css/common.css?v=20261027d">
+    <link rel="stylesheet" href="/css/watch.css?v=20261011e">
+    <style>
+        .h-table { width: 100%; }
+        .h-table th, .h-table td { padding: 8px 10px; }
+        .h-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .h-up { color: #E02020; }
+        .h-down { color: #12A150; }
+        .h-flat { color: var(--text-dim); }
+        /* 日期列头可点切换排序，箭头标方向 */
+        .h-sort { cursor: pointer; user-select: none; white-space: nowrap; }
+        .h-sort .arr { font-size: var(--fs-11); }
+        #chart { width: 100%; height: 320px; }
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="/">影流数据</a>
+    <nav class="nav" id="nav"></nav>
+</header>
+
+<main class="container">
+    <div id="msgBox" class="msg"></div>
+
+    <div id="mainPanel" style="display:none">
+        <div class="whead">
+            <div class="whead-l">
+                <h1 class="whead-t" id="pageTitle">资产明细</h1>
+                <div class="wsum" id="wsum"></div>
+            </div>
+            <div class="whead-r">
+                <button class="btn-ghost" onclick="location.href='/pages/assets.html'">← 返回我的资产</button>
+            </div>
+        </div>
+
+        <!-- ① 按天明细：分页 + 点列头切排序 -->
+        <section class="wcard wcard-f">
+            <header class="wcard-hd">
+                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+                <h2>按天明细</h2>
+                <span class="wcard-note" id="sortNote"></span>
+            </header>
+            <div class="wcard-bd">
+                <table class="grid h-table">
+                    <thead>
+                    <tr>
+                        <th class="h-sort" id="dateHead">日期 <span class="arr" id="dateArr"></span></th>
+                        <th class="h-num">期初（元）</th>
+                        <th class="h-num">当前市值（元）</th>
+                        <th class="h-num" id="profitHead">盈亏（元）</th>
+                        <th class="h-num" id="dailyHead">当日盈亏（元）</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody"></tbody>
+                </table>
+                <div class="pager" id="hPager"></div>
+            </div>
+        </section>
+
+        <!-- ② 走势图：X 轴日期正序，看市值与盈亏的走向 -->
+        <section class="wcard wcard-f">
+            <header class="wcard-hd">
+                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l3.5-4 3 2.5L20 6"/></svg></span>
+                <h2>走势</h2>
+                <span class="wcard-note">落盘值连成线，非实时</span>
+            </header>
+            <div class="wcard-bd">
+                <div id="chart"></div>
+            </div>
+        </section>
+    </div>
+</main>
+
+<script src="/js/common.js?v=20261225c"></script>
+<script src="/vendor/echarts.min.js"></script>
+<script>
+    const qs = new URLSearchParams(location.search);
+    const type = qs.get('type') === 'manual' ? 'manual' : 'equity';
+    const name = qs.get('name') || '';
+    const size = 20;
+
+    /** 服务端升序返回；rows 永远保持升序，表格按 desc 决定展示方向 */
+    let rows = [];
+    let desc = true;
+    let page = 1;
+    let chart = null;
+
+    function fmt(v) {
+        return (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    function paint(v, text) {
+        const n = Number(v);
+        const cls = (!isFinite(n) || n === 0) ? 'h-flat' : (n > 0 ? 'h-up' : 'h-down');
+        return '<span class="' + cls + '">' + (text != null ? text : fmt(v)) + '</span>';
+    }
+
+    async function loadHistory() {
+        const q = 'type=' + encodeURIComponent(type) + (name ? '&name=' + encodeURIComponent(name) : '');
+        const r = await get('/api/assets/history?' + q);
+        if (!r || !r.success) {
+            return;
+        }
+        rows = r.data || [];
+        // 权益行的当日盈亏 = 当日市值 − 前一天的市值（升序相邻相减，首日没有前值）
+        if (type === 'equity') {
+            rows.forEach((it, i) => {
+                it.daily = i > 0 ? Number(it.marketValue) - Number(rows[i - 1].marketValue) : null;
+            });
+        }
+        document.getElementById('pageTitle').textContent =
+            (type === 'equity' ? '中国权益资产' : name) + ' · 按天明细';
+        render();
+    }
+
+    function render() {
+        renderTable();
+        renderChart();
+    }
+
+    function renderTable() {
+        const list = desc ? rows.slice().reverse() : rows.slice();
+        const total = list.length;
+        const slice = list.slice((page - 1) * size, page * size);
+        // 手工项没有「当日盈亏」口径（只有变更明细），该列整列隐藏
+        document.getElementById('dailyHead').style.display = type === 'equity' ? '' : 'none';
+        const dailyCell = it => '<td class="h-num"' + (type === 'equity' ? '' : ' style="display:none"') + '>'
+            + (type === 'equity' ? (it.daily == null ? '—' : paint(it.daily)) : '') + '</td>';
+        const body = slice.map(it => '<tr>'
+            + '<td>' + esc(it.date) + '</td>'
+            + '<td class="h-num">' + paint(it.initial) + '</td>'
+            + '<td class="h-num">' + paint(it.marketValue) + '</td>'
+            + '<td class="h-num">' + paint(it.profit) + '</td>'
+            + dailyCell(it)
+            + '</tr>').join('');
+        document.getElementById('tbody').innerHTML = body
+            || '<tr><td class="empty" colspan="5">还没有记录：每天打开「我的资产」自动落一条权益快照，保存一次手工项落一条变更</td></tr>';
+        renderPager(document.getElementById('hPager'), page, size, total, p => {
+            page = p;
+            renderTable();
+        });
+        document.getElementById('dateArr').textContent = desc ? '↓' : '↑';
+        document.getElementById('sortNote').textContent =
+            '共 ' + total + ' 天，当前 ' + (desc ? '最新在上' : '最早在上') + '，点「日期」列头切换';
+        const t0 = rows[0];
+        const t1 = rows[rows.length - 1];
+        document.getElementById('wsum').innerHTML = t0
+            ? '<span class="wchip">' + esc(t0.date) + ' ~ ' + esc(t1.date) + '</span>'
+              + '<span class="wchip">最新市值 ' + fmt(t1.marketValue) + ' 元</span>'
+              + '<span class="wchip">最新盈亏 ' + fmt(t1.profit) + ' 元</span>'
+            : '';
+    }
+
+    /** 走势图：X 轴按日期正序；权益叠两条线（市值 / 总盈亏），手工项一条 */
+    function renderChart() {
+        const el = document.getElementById('chart');
+        if (!rows.length) {
+            el.style.display = 'none';
+            return;
+        }
+        el.style.display = '';
+        chart = chart || echarts.init(el);
+        const series = [{
+            name: '当前市值',
+            type: 'line',
+            data: rows.map(r => r.marketValue),
+            smooth: true,
+            showSymbol: rows.length <= 30
+        }];
+        if (type === 'equity') {
+            series.push({
+                name: '总盈亏',
+                type: 'line',
+                data: rows.map(r => r.profit),
+                smooth: true,
+                showSymbol: rows.length <= 30,
+                lineStyle: {type: 'dashed'}
+            });
+        }
+        chart.setOption({
+            tooltip: {trigger: 'axis'},
+            legend: {top: 0},
+            grid: {left: 70, right: 30, top: 34, bottom: 40},
+            xAxis: {type: 'category', data: rows.map(r => r.date)},
+            yAxis: {type: 'value', scale: true},
+            series: series
+        });
+        chart.resize();
+    }
+
+    // 点「日期」列头切换排序方向，回到第一页
+    document.getElementById('dateHead').addEventListener('click', () => {
+        desc = !desc;
+        page = 1;
+        renderTable();
+    });
+    window.addEventListener('resize', () => {
+        if (chart) {
+            chart.resize();
+        }
+    });
+
+    (async function init() {
+        await loadMode();
+        if (!(await requireLogin())) {
+            return;
+        }
+        document.getElementById('mainPanel').style.display = '';
+        await loadHistory();
+    })();
+</script>
+</body>
+</html>

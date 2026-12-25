@@ -9,6 +9,30 @@
     <title>板块监控</title>
     <link rel="stylesheet" href="/css/common.css?v=20261027d">
     <link rel="stylesheet" href="/css/watch.css?v=20261011e">
+    <style>
+        /* 只读板块卡：板块名 + 数量徽标 + 操作按钮一行，下面一排个股标签 */
+        .b-card {
+            border: 1px solid var(--border); border-radius: var(--r-md);
+            padding: 10px 12px; margin-bottom: 10px;
+        }
+        .b-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .b-name { font-weight: 600; }
+        .b-ops { margin-left: auto; display: flex; gap: 6px; }
+        .b-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+        .b-tag {
+            font-size: var(--fs-12); border: 1px solid var(--border); border-radius: var(--r-pill);
+            padding: 2px 10px; color: var(--text-dim); white-space: nowrap;
+        }
+        /* 编辑弹窗里的表单字段（站内弹窗通用结构，字段样式页内自带） */
+        .m-field { margin-bottom: 12px; }
+        .m-field label { display: block; font-size: var(--fs-12); color: var(--text-dim); margin-bottom: 5px; }
+        .m-field input[type="text"] {
+            width: 100%; box-sizing: border-box; padding: 8px 10px;
+            border-radius: var(--r-ctl); border: 1px solid var(--border);
+            background: var(--bg-input); color: var(--text);
+        }
+        .m-note { font-size: var(--fs-11); color: var(--text-dim); margin-top: 4px; }
+    </style>
 </head>
 <body>
 <header class="topbar">
@@ -86,7 +110,7 @@
                 </div>
             </section>
 
-            <!-- ③ 板块 -->
+            <!-- ③ 板块：列表只读，编辑走弹窗 -->
             <section class="wcard wcard-f">
                 <header class="wcard-hd">
                     <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
@@ -94,16 +118,19 @@
                     <span class="wcard-note" id="boardCount"></span>
                 </header>
                 <div class="wcard-bd">
+                    <div class="a-toolbar" style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+                        <span style="flex:1;font-size:var(--fs-12);color:var(--text-dim)">列表只读：编辑与新增走弹窗，保存即生效。每个板块 2-6 只才参与监控，补齐后下一轮自动开始。</span>
+                        <button type="button" class="btn-ghost btn-sm" onclick="openBoardEditor()">
+                            <span aria-hidden="true">＋</span> 添加板块
+                        </button>
+                    </div>
                     <div id="boardBox"></div>
-                    <button type="button" class="btn-ghost btn-sm" onclick="addBoard()">
-                        <span aria-hidden="true">＋</span> 添加板块
-                    </button>
                 </div>
             </section>
 
         </div>
 
-        <!-- 未保存时的浮动操作条 -->
+        <!-- 未保存时的浮动操作条：只服务「运行 + 异动判定」参数区 -->
         <div class="save-bar" id="saveBar">
             <span class="save-bar-txt"><i class="dot" aria-hidden="true"></i>有未保存的更改</span>
             <button class="btn-ghost" onclick="reload()">放弃</button>
@@ -113,11 +140,11 @@
     </div>
 </main>
 
-<script src="/js/common.js?v=20261225b"></script>
+<script src="/js/common.js?v=20261225c"></script>
 <script src="/js/stock-picker.js?v=20261011e"></script>
 <script>
     let cfg = null;
-    /** 表单是否有未保存的改动：只影响底部操作条的显隐与摘要刷新 */
+    /** 参数区是否有未保存的改动：只影响底部操作条的显隐与摘要刷新（板块编辑走弹窗即时保存） */
     let dirty = false;
 
     function showDeny(text) {
@@ -153,144 +180,171 @@
         updateSummary();
     }
 
+    /** 只读板块列表：板块名 + 数量徽标 + 编辑/删除，个股以标签平铺展示 */
     function renderBoards(boards) {
         const box = document.getElementById('boardBox');
         box.innerHTML = '';
         if (!boards.length) {
-            addBoardCard('', []);
-        } else {
-            boards.forEach(b => addBoardCard(b.name, b.stocks || []));
-        }
-    }
-
-    function addBoard() {
-        addBoardCard('', []);
-        setDirty(true);
-        updateSummary();
-    }
-
-    /** 一张板块卡 = 板块名 + 选股器 + 数量徽标 + 删除按钮；选股器引用挂在 card.__picker 上 */
-    function addBoardCard(name, stocks) {
-        const box = document.getElementById('boardBox');
-        const limits = (cfg && cfg.limits) || {};
-        const maxB = limits.maxBoards || 20;
-        if (box.children.length >= maxB) {
-            toast('最多 ' + maxB + ' 个板块', 'err');
+            box.innerHTML = '<div class="dim" style="color:var(--text-dim);font-size:var(--fs-12)">还没有板块，点右上角「添加板块」开始。</div>';
             return;
         }
-        const card = document.createElement('section');
-        card.className = 'wcard board-card';
-        card.innerHTML =
-            '<header class="wcard-hd">'
-            + '<span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>'
-            + '<input type="text" class="board-name" maxlength="' + (limits.maxNameLen || 12) + '" placeholder="板块名（如：AI算力）" value="' + esc(name || '') + '" aria-label="板块名">'
-            + '<span class="wcard-note board-count"></span>'
-            + '<button type="button" class="btn-ghost board-del" aria-label="删除该板块">'
-            + '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
-            + '</button>'
-            + '</header>'
-            + '<div class="wcard-bd"><div class="board-picker"></div></div>';
-        card.querySelector('.board-del').addEventListener('click', () => {
-            card.remove();
-            setDirty(true);
-            updateSummary();
+        boards.forEach(b => {
+            const n = (b.stocks || []).length;
+            const ok = n >= 2 && n <= 6;
+            const card = document.createElement('div');
+            card.className = 'b-card';
+            card.innerHTML =
+                '<div class="b-head">'
+                + '<span class="b-name">' + esc(b.name) + '</span>'
+                + '<span class="wcard-note" style="color:' + (ok ? '' : '#E02020') + '">'
+                + '已选 ' + n + ' / 2-6' + (ok ? '' : '（该板块暂不监控）') + '</span>'
+                + '<span class="b-ops">'
+                + '<button class="btn-sm btn-ghost" data-act="editor" data-name="' + esc(b.name) + '">编辑</button>'
+                + '<button class="btn-sm btn-ghost" data-act="remove" data-name="' + esc(b.name) + '">删除</button>'
+                + '</span>'
+                + '</div>'
+                + '<div class="b-tags">'
+                + ((b.stocks || []).map(s => '<span class="b-tag">' + esc(s.name || s.code) + '(' + esc(s.code) + ')</span>').join('')
+                    || '<span class="b-tag">未选择标的</span>')
+                + '</div>';
+            box.appendChild(card);
         });
-        const picker = createStockPicker(card.querySelector('.board-picker'), {
-            multiple: true,
-            gridColumns: 4,
-            onChange: () => {
-                updateBoardCount(card);
-                setDirty(true);
-                updateSummary();
-            }
-        });
-        picker.setItems(stocks);
-        card.__picker = picker;
-        box.appendChild(card);
-        updateBoardCount(card);
     }
 
-    /**
-     * 数量徽标：2-6 只才算达标。
-     *
-     * <p>不达标<b>不是保存错误</b> —— 需求就是"数量不在范围的板块忽略、补齐后自动开始"，
-     * 徽标只提示现状，保存照常放行。
-     */
-    function updateBoardCount(card) {
-        const n = card.__picker ? card.__picker.getItems().length : 0;
-        const badge = card.querySelector('.board-count');
-        const ok = n >= 2 && n <= 6;
-        badge.textContent = '已选 ' + n + ' / 2-6' + (ok ? '' : '（该板块暂不监控）');
-        badge.style.color = ok ? '' : '#E02020';
-        return ok;
-    }
-
-    /** 收集板块：板块名必填且不重复；个股数量不在这里拦（见 updateBoardCount） */
-    function collectBoards() {
-        const cards = document.querySelectorAll('#boardBox .board-card');
-        const out = [];
-        const names = [];
-        for (const card of cards) {
-            const name = card.querySelector('.board-name').value.trim();
-            if (!name) {
-                toast('板块名不能为空', 'err');
-                return null;
-            }
-            if (names.indexOf(name) >= 0) {
-                toast('板块名「' + name + '」重复', 'err');
-                return null;
-            }
-            names.push(name);
-            out.push({name: name, stocks: card.__picker.getItems()});
+    // 板块操作事件委托：编辑开弹窗、删除确认后即时保存
+    document.getElementById('boardBox').addEventListener('click', e => {
+        const el = e.target.closest('[data-act]');
+        if (!el) {
+            return;
         }
-        return out;
-    }
+        if (el.dataset.act === 'editor') {
+            openBoardEditor(el.dataset.name);
+        } else if (el.dataset.act === 'remove') {
+            removeBoard(el.dataset.name);
+        }
+    });
 
-    /** 页头摘要：始终读表单当前值，改动时立刻反映 */
+    /** 页头摘要：始终读表单与配置当前值 */
     function updateSummary() {
         const box = document.getElementById('wsum');
         const on = document.getElementById('fEnabled').checked;
-        const cards = document.querySelectorAll('#boardBox .board-card');
+        const boards = (cfg && cfg.boards) || [];
         let live = 0;
         let total = 0;
-        cards.forEach(card => {
-            const n = card.__picker ? card.__picker.getItems().length : 0;
+        boards.forEach(b => {
+            const n = (b.stocks || []).length;
             total += n;
             if (n >= 2 && n <= 6) {
                 live++;
             }
         });
         document.getElementById('boardCount').textContent =
-            cards.length + ' 个板块，' + live + ' 个监控中，' + total + ' 只标的';
+            boards.length + ' 个板块，' + live + ' 个监控中，' + total + ' 只标的';
         box.innerHTML =
             '<span class="wchip ' + (on ? 'on' : 'off') + '"><i class="dot"></i>' + (on ? '运行中' : '已停用') + '</span>'
-            + '<span class="wchip">' + cards.length + ' 个板块 / ' + total + ' 只标的</span>';
+            + '<span class="wchip">' + boards.length + ' 个板块 / ' + total + ' 只标的</span>';
+    }
+
+    /* ==================== 板块编辑弹窗 ==================== */
+
+    function openBoardEditor(name) {
+        const old = name || null;
+        const src = old ? ((cfg.boards || []).find(b => b.name === old) || {name: old, stocks: []}) : null;
+        let mask = document.getElementById('boardMask');
+        if (!mask) {
+            mask = document.createElement('div');
+            mask.className = 'mask';
+            mask.id = 'boardMask';
+            mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="编辑板块">'
+                + '<h3 id="bTitle"></h3>'
+                + '<div class="m-field"><label for="bName">板块名</label>'
+                + '<input type="text" id="bName" maxlength="12" placeholder="板块名（如：AI算力）"></div>'
+                + '<div class="m-field"><label>板块个股（2-6 只才参与监控）<span id="bCount" class="m-note"></span></label>'
+                + '<div id="bPicker"></div></div>'
+                + '<div class="modal-actions">'
+                + '<button class="btn-ghost" onclick="closeBoardEditor()">取消</button>'
+                + '<button id="bSave">保存</button>'
+                + '</div></div>';
+            document.body.appendChild(mask);
+            mask.addEventListener('mousedown', e => {
+                if (e.target === mask) {
+                    closeBoardEditor();
+                }
+            });
+            mask.querySelector('#bSave').addEventListener('click', submitBoardEditor);
+        }
+        mask.dataset.editing = old == null ? '' : old;
+        document.getElementById('bTitle').textContent = old ? '编辑板块：' + old : '添加板块';
+        document.getElementById('bName').value = src ? src.name : '';
+        const picker = createStockPicker(mask.querySelector('#bPicker'), {
+            multiple: true,
+            gridColumns: 4,
+            onChange: () => {
+                const n = picker.getItems().length;
+                mask.querySelector('#bCount').textContent =
+                    '已选 ' + n + ' / 2-6' + (n >= 2 && n <= 6 ? '' : '（该板块暂不监控）');
+            }
+        });
+        picker.setItems(src ? (src.stocks || []) : []);
+        mask.__picker = picker;
+        {
+            const n = picker.getItems().length;
+            mask.querySelector('#bCount').textContent =
+                '已选 ' + n + ' / 2-6' + (n >= 2 && n <= 6 ? '' : '（该板块暂不监控）');
+        }
+        mask.classList.add('show');
+        setTimeout(() => document.getElementById('bName').focus(), 60);
+    }
+
+    function closeBoardEditor() {
+        const mask = document.getElementById('boardMask');
+        if (mask) {
+            mask.classList.remove('show');
+            // 选股器绑着弹窗里的 DOM，关一次就丢掉，下次重开重新建，免得事件挂着旧节点
+            mask.querySelector('#bPicker').innerHTML = '';
+            mask.__picker = null;
+        }
+    }
+
+    /** 参数区校验：三处阈值夹在允许范围（页头保存与弹窗保存共用） */
+    function collectParams() {
+        const limits = (cfg && cfg.limits) || {};
+        const sp = parseFloat(document.getElementById('fSpeedPercent').value);
+        if (isNaN(sp) || sp < (limits.minSpeedPercent || 0.1) || sp > (limits.maxSpeedPercent || 20)) {
+            toast('涨速阈值需要在 ' + (limits.minSpeedPercent || 0.1) + ' ~ ' + (limits.maxSpeedPercent || 20) + ' % 之间', 'err');
+            return null;
+        }
+        const sc = parseInt(document.getElementById('fSpeedCount').value, 10);
+        if (!sc || sc < (limits.minSpeedCount || 2) || sc > (limits.maxSpeedCount || 10)) {
+            toast('最少只数需要在 ' + (limits.minSpeedCount || 2) + ' ~ ' + (limits.maxSpeedCount || 10) + ' 只之间', 'err');
+            return null;
+        }
+        const cd = parseInt(document.getElementById('fCooldown').value, 10);
+        if (!cd || cd < (limits.minCooldown || 1) || cd > (limits.maxCooldown || 60)) {
+            toast('冷却时间需要在 ' + (limits.minCooldown || 1) + ' ~ ' + (limits.maxCooldown || 60) + ' 分钟之间', 'err');
+            return null;
+        }
+        return {sp: sp, sc: sc, cd: cd};
     }
 
     /** 保存中：挡住连点，避免同一份配置被并发提交 */
     let saving = false;
 
-    async function save() {
+    /**
+     * 整份提交（板块配置是系统级单份，PUT 永远带全量）。
+     *
+     * @param boards 要落地的板块列表（页头保存传当前配置，弹窗/删除传改过的列表）
+     * @param tip    成功后的提示文案
+     */
+    async function putConfig(boards, tip) {
         if (saving) {
-            return;
+            return false;
+        }
+        const p = collectParams();
+        if (!p) {
+            return false;
         }
         const limits = (cfg && cfg.limits) || {};
-        const sp = parseFloat(document.getElementById('fSpeedPercent').value);
-        if (isNaN(sp) || sp < (limits.minSpeedPercent || 0.1) || sp > (limits.maxSpeedPercent || 20)) {
-            return toast('涨速阈值需要在 ' + (limits.minSpeedPercent || 0.1) + ' ~ ' + (limits.maxSpeedPercent || 20) + ' % 之间', 'err');
-        }
-        const sc = parseInt(document.getElementById('fSpeedCount').value, 10);
-        if (!sc || sc < (limits.minSpeedCount || 2) || sc > (limits.maxSpeedCount || 10)) {
-            return toast('最少只数需要在 ' + (limits.minSpeedCount || 2) + ' ~ ' + (limits.maxSpeedCount || 10) + ' 只之间', 'err');
-        }
-        const cd = parseInt(document.getElementById('fCooldown').value, 10);
-        if (!cd || cd < (limits.minCooldown || 1) || cd > (limits.maxCooldown || 60)) {
-            return toast('冷却时间需要在 ' + (limits.minCooldown || 1) + ' ~ ' + (limits.maxCooldown || 60) + ' 分钟之间', 'err');
-        }
-        const boards = collectBoards();
-        if (!boards) {
-            return;
-        }
         const bad = boards.filter(b => b.stocks.length < (limits.minBoardStocks || 2)
             || b.stocks.length > (limits.maxBoardStocks || 6)).length;
         if (bad) {
@@ -303,9 +357,9 @@
                 method: 'PUT',
                 body: JSON.stringify({
                     enabled: document.getElementById('fEnabled').checked,
-                    speedPercent: sp,
-                    speedMinCount: sc,
-                    cooldownMinutes: cd,
+                    speedPercent: p.sp,
+                    speedMinCount: p.sc,
+                    cooldownMinutes: p.cd,
                     boards: boards
                 })
             });
@@ -313,17 +367,54 @@
             saving = false;
         }
         if (!r || !r.success) {
-            return;
+            return false;
         }
-        // 保存成功只更新本地配置，不能用服务端快照重刷整个表单：
-        // 请求往返期间用户可能又改了名单，重刷会把这段编辑悄悄回滚（盯盘页踩过的坑）
         cfg = r.data;
-        setDirty(false);
-        updateSummary();
-        toast('已保存：' + boards.length + ' 个板块', 'ok');
+        render();
+        toast(tip, 'ok');
+        return true;
     }
 
-    // 表单任何改动都冒到 cfgPanel：标脏 + 刷新摘要
+    /** 页头「保存」：保存参数区 + 板块现状 */
+    async function save() {
+        await putConfig(cfg.boards || [], '已保存：' + (cfg.boards || []).length + ' 个板块');
+    }
+
+    async function submitBoardEditor() {
+        const mask = document.getElementById('boardMask');
+        const name = document.getElementById('bName').value.trim();
+        if (!name) {
+            return toast('板块名不能为空', 'err');
+        }
+        const original = mask.dataset.editing || null;
+        const boards = (cfg.boards || []).slice();
+        if (boards.some(b => b.name === name && b.name !== original)) {
+            return toast('板块名「' + name + '」重复', 'err');
+        }
+        const one = {name: name, stocks: mask.__picker ? mask.__picker.getItems() : []};
+        if (original) {
+            const idx = boards.findIndex(b => b.name === original);
+            if (idx >= 0) {
+                boards[idx] = one;
+            } else {
+                boards.push(one);
+            }
+        } else {
+            boards.push(one);
+        }
+        if (await putConfig(boards, '已保存板块：' + name)) {
+            closeBoardEditor();
+        }
+    }
+
+    async function removeBoard(name) {
+        if (!confirm('删除板块「' + name + '」？')) {
+            return;
+        }
+        await putConfig((cfg.boards || []).filter(b => b.name !== name), '已删除板块：' + name);
+    }
+
+    // 参数区改动冒到 cfgPanel：标脏 + 刷新摘要（板块操作即时保存，不标脏）
     document.getElementById('cfgPanel').addEventListener('input', onFormChanged);
     document.getElementById('cfgPanel').addEventListener('change', onFormChanged);
 
