@@ -10,12 +10,14 @@
     <link rel="stylesheet" href="/css/common.css?v=20261027d">
     <link rel="stylesheet" href="/css/watch.css?v=20261011e">
     <style>
+        /* 本页放开站点 1440px 容器限宽：宽屏两侧不再留大片空白，主体铺满 */
+        .container { max-width: 1800px; }
         /* 资产表：数值列统一右对齐 + 等宽数字，涨红跌绿沿用站内约定 */
         .a-table { width: 100%; }
-        .a-table th, .a-table td { padding: 8px 10px; }
+        .a-table th, .a-table td { padding: 10px 12px; }
         .a-num {
             text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
-            font-size: 15px; font-weight: 600;
+            font-size: 16px; font-weight: 700;
         }
         .a-up { color: #E02020; }
         .a-down { color: #12A150; }
@@ -31,7 +33,7 @@
            必须在这里改回 auto，否则两栏会被撑成上下堆叠 */
         .a-cols {
             display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-            gap: 14px; align-items: start;
+            gap: 16px; align-items: stretch;
         }
         .a-cols > .wcard { grid-column: auto; }
         @media (max-width: 980px) {
@@ -39,7 +41,7 @@
         }
         .a-scroll { overflow-x: auto; }
         /* 页头摘要徽标里的数字同步加大加粗 */
-        .wsum .wchip { font-weight: 600; font-size: 14px; }
+        .wsum .wchip { font-weight: 700; font-size: 15px; height: auto; padding: 3px 12px; }
         /* 编辑弹窗里的表单字段（站内弹窗通用结构，字段样式页内自带） */
         .m-field { margin-bottom: 12px; }
         .m-field label { display: block; font-size: var(--fs-12); color: var(--text-dim); margin-bottom: 5px; }
@@ -81,7 +83,7 @@
                 <span class="wcard-note" id="pieNote"></span>
             </header>
             <div class="wcard-bd">
-                <div id="pie" style="width:100%;height:280px"></div>
+                <div id="pie" style="width:100%;height:380px"></div>
             </div>
         </section>
 
@@ -220,15 +222,19 @@
         pieChart = pieChart || echarts.init(el);
         pieChart.setOption({
             tooltip: {trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）'},
-            legend: {orient: 'vertical', right: 8, top: 'middle', textStyle: {color: '#9aa0aa'}},
+            legend: {
+                orient: 'vertical', right: 12, top: 'middle',
+                textStyle: {color: '#9aa0aa', fontSize: 14},
+                itemWidth: 16, itemHeight: 10
+            },
             series: [{
                 type: 'pie',
-                radius: ['45%', '72%'],
-                center: ['40%', '50%'],
+                radius: ['42%', '68%'],
+                center: ['36%', '52%'],
                 avoidLabelOverlap: true,
                 itemStyle: {borderRadius: 6, borderWidth: 2},
-                label: {color: '#9aa0aa', formatter: '{b}\n{d}%'},
-                labelLine: {lineStyle: {color: '#5a5f68'}},
+                label: {color: '#9aa0aa', fontSize: 14, formatter: '{b}\n{d}%'},
+                labelLine: {lineStyle: {color: '#5a5f68'}, length: 16, length2: 12},
                 data: items
             }]
         });
