@@ -53,6 +53,18 @@
             </div>
         </div>
 
+        <!-- 资产占比：环形图，按当前市值算各资产项目的份额 -->
+        <section class="wcard wcard-f">
+            <header class="wcard-hd">
+                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M12 3v9h9"/></svg></span>
+                <h2>资产占比</h2>
+                <span class="wcard-note" id="pieNote"></span>
+            </header>
+            <div class="wcard-bd">
+                <div id="pie" style="width:100%;height:280px"></div>
+            </div>
+        </section>
+
         <section class="wcard wcard-f">
             <header class="wcard-hd">
                 <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/><circle cx="6" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8" cy="17" r="1.6"/></svg></span>
@@ -87,6 +99,7 @@
 </main>
 
 <script src="/js/common.js?v=20261225c"></script>
+<script src="/vendor/echarts.min.js"></script>
 <script>
     let data = null;
 
@@ -155,8 +168,55 @@
 
         document.getElementById('dayNote').textContent = data.dayStarted
             ? '今日盘中口径' : '今日未开盘：每日盈亏按 0 计';
+        renderPie();
         updateSummary();
     }
+
+    /**
+     * 资产占比环形图：只收市值大于 0 的项目（0 市值在图上不可见，只会留一个空标签）；
+     * 全部为 0 时整块退占位文案。
+     */
+    let pieChart = null;
+
+    function renderPie() {
+        const el = document.getElementById('pie');
+        const items = (data.items || [])
+            .filter(i => Number(i.marketValue) > 0)
+            .map(i => ({name: i.name, value: Number(i.marketValue)}));
+        if (!items.length) {
+            el.style.display = 'none';
+            document.getElementById('pieNote').textContent = '还没有市值大于 0 的资产项';
+            if (pieChart) {
+                pieChart.clear();
+            }
+            return;
+        }
+        el.style.display = '';
+        document.getElementById('pieNote').textContent =
+            '按当前市值合计 ' + fmt(data.total ? data.total.marketValue : 0) + ' 元';
+        pieChart = pieChart || echarts.init(el);
+        pieChart.setOption({
+            tooltip: {trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）'},
+            legend: {orient: 'vertical', right: 8, top: 'middle', textStyle: {color: '#9aa0aa'}},
+            series: [{
+                type: 'pie',
+                radius: ['45%', '72%'],
+                center: ['40%', '50%'],
+                avoidLabelOverlap: true,
+                itemStyle: {borderRadius: 6, borderWidth: 2},
+                label: {color: '#9aa0aa', formatter: '{b}\n{d}%'},
+                labelLine: {lineStyle: {color: '#5a5f68'}},
+                data: items
+            }]
+        });
+        pieChart.resize();
+    }
+
+    window.addEventListener('resize', () => {
+        if (pieChart) {
+            pieChart.resize();
+        }
+    });
 
     /** 页头摘要：合计市值 + 总盈亏 + 今日盈亏 */
     function updateSummary() {
