@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script>try{var t=localStorage.getItem("shadowflow_theme")||localStorage.getItem("jn_theme");if(t!=="light"&&t!=="dark"){var h=new Date().getHours();t=(h>=6&&h<18)?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+    <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+    <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+    <title>我的资产</title>
+    <link rel="stylesheet" href="/css/common.css?v=20261027d">
+    <link rel="stylesheet" href="/css/watch.css?v=20261011e">
+    <style>
+        /* 资产表：数值列统一右对齐 + 等宽数字，涨红跌绿沿用站内约定 */
+        .a-table { width: 100%; }
+        .a-table th, .a-table td { padding: 8px 10px; }
+        .a-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .a-up { color: #E02020; }
+        .a-down { color: #12A150; }
+        .a-flat { color: var(--text-dim); }
+        .a-note { font-size: var(--fs-11); color: var(--text-dim); }
+        .a-input { width: 130px; text-align: right; }
+        .a-name { width: 130px; }
+        .a-ops { width: 40px; text-align: center; }
+        .a-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+        .a-toolbar .grow { flex: 1; }
+    </style>
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="/">影流数据</a>
+    <nav class="nav" id="nav"></nav>
+</header>
+
+<main class="container">
+    <div id="msgBox" class="msg"></div>
+
+    <div id="mainPanel" style="display:none">
+        <div class="whead">
+            <div class="whead-l">
+                <h1 class="whead-t">我的资产</h1>
+                <div class="wsum" id="wsum"></div>
+            </div>
+            <div class="whead-r">
+                <button class="btn-ghost" onclick="reload()">重新载入</button>
+                <button onclick="save()" id="btnSave">保存</button>
+            </div>
+        </div>
+
+        <section class="wcard wcard-f">
+            <header class="wcard-hd">
+                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/><circle cx="6" cy="7" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="8" cy="17" r="1.6"/></svg></span>
+                <h2>资产构成</h2>
+                <span class="wcard-note" id="dayNote"></span>
+            </header>
+            <div class="wcard-bd">
+                <div class="a-toolbar">
+                    <span class="a-note grow">「中国权益资产」= 所有账户合集，随「我的账户」自动更新；其余资产只填期初与当前市值，盈亏、收益率、占比自动计算。保存由后端校验 VIP。</span>
+                    <button type="button" class="btn-ghost btn-sm" onclick="addItem()">
+                        <span aria-hidden="true">＋</span> 添加资产项
+                    </button>
+                </div>
+                <table class="grid a-table">
+                    <thead>
+                    <tr>
+                        <th>资产项</th>
+                        <th class="a-num">期初（元）</th>
+                        <th class="a-num">当前市值（元）</th>
+                        <th class="a-num">盈亏（元）</th>
+                        <th class="a-num">收益率</th>
+                        <th class="a-num">每日盈亏</th>
+                        <th class="a-num">占比</th>
+                        <th class="a-ops"></th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 未保存时的浮动操作条 -->
+        <div class="save-bar" id="saveBar">
+            <span class="save-bar-txt"><i class="dot" aria-hidden="true"></i>有未保存的更改</span>
+            <button class="btn-ghost" onclick="reload()">放弃</button>
+            <button onclick="save()">保存</button>
+        </div>
+    </div>
+</main>
+
+<script src="/js/common.js?v=20261225b"></script>
+<script src="/js/stock-picker.js?v=20261011e"></script>
+<script>
+    let data = null;
+    let dirty = false;
+
+    function setDirty(v) {
+        dirty = v;
+        document.getElementById('saveBar').classList.toggle('show', v);
+    }
+
+    /** 金额文本：null 显示 —，两位小数千分位 */
+    function fmt(v) {
+        return (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    /** 涨红跌绿：正红负绿，零 / 缺失退灰 */
+    function paint(v, text) {
+        const n = Number(v);
+        const cls = (!isFinite(n) || n === 0) ? 'a-flat' : (n > 0 ? 'a-up' : 'a-down');
+        return '<span class="' + cls + '">' + (text != null ? text : fmt(v)) + '</span>';
+    }
+
+    function pctText(v) {
+        return v == null ? '—' : fmt(v) + '%';
+    }
+
+    async function reload() {
+        const r = await get('/api/assets/summary');
+        if (!r || !r.success) {
+            return;
+        }
+        data = r.data;
+        render();
+    }
+
+    function render() {
+        const tbody = document.getElementById('tbody');
+        const rows = [];
+        for (const it of (data.items || [])) {
+            const equity = it.type === 'equity';
+            rows.push('<tr>'
+                + '<td>' + esc(it.name)
+                + (equity ? '<div class="a-note">所有账户合集（持仓市值 + 可用金额）</div>' : '')
+                + '</td>'
+                + '<td class="a-num">' + (equity ? paint(it.initial) : '<input class="a-input" type="number" min="0" step="0.01" value="' + (it.initial || 0) + '" data-f="initial" inputmode="decimal">') + '</td>'
+                + '<td class="a-num">' + (equity ? paint(it.marketValue) : '<input class="a-input" type="number" min="0" step="0.01" value="' + (it.marketValue || 0) + '" data-f="marketValue" inputmode="decimal">') + '</td>'
+                + '<td class="a-num">' + paint(it.profit) + '</td>'
+                + '<td class="a-num">' + (it.profitRate == null ? '—' : paint(it.profitRate, pctText(it.profitRate))) + '</td>'
+                + '<td class="a-num">' + (it.dailyProfit == null ? '—' : paint(it.dailyProfit)) + '</td>'
+                + '<td class="a-num">' + (it.weight == null ? '—' : pctText(it.weight)) + '</td>'
+                + '<td class="a-ops">'
+                + (equity ? '' : '<button type="button" class="btn-ghost btn-sm" aria-label="删除该资产项" onclick="delItem(this)">'
+                    + '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>')
+                + '</td>'
+                + '</tr>');
+        }
+        const t = data.total || {};
+        rows.push('<tr>'
+            + '<td><b>' + esc(t.name || '合计') + '</b></td>'
+            + '<td class="a-num">' + paint(t.initial) + '</td>'
+            + '<td class="a-num">' + paint(t.marketValue) + '</td>'
+            + '<td class="a-num">' + paint(t.profit) + '</td>'
+            + '<td class="a-num">' + (t.profitRate == null ? '—' : paint(t.profitRate, pctText(t.profitRate))) + '</td>'
+            + '<td class="a-num">' + (t.dailyProfit == null ? '—' : paint(t.dailyProfit)) + '</td>'
+            + '<td class="a-num">100.00%</td>'
+            + '<td class="a-ops"></td>'
+            + '</tr>');
+        tbody.innerHTML = rows.join('');
+
+        document.getElementById('dayNote').textContent = data.dayStarted
+            ? '今日盘中口径' : '今日未开盘：每日盈亏按 0 计';
+        updateSummary();
+        bindInputs();
+        setDirty(false);
+    }
+
+    /** 表单改动标脏；输入框每次渲染后重新绑定 */
+    function bindInputs() {
+        document.querySelectorAll('#tbody input').forEach(inp => {
+            inp.addEventListener('input', () => setDirty(true));
+        });
+    }
+
+    function addItem() {
+        const tbody = document.getElementById('tbody');
+        const totalRow = tbody.querySelector('tr:last-child');
+        const row = document.createElement('tr');
+        row.innerHTML =
+            '<td><input class="a-name" type="text" maxlength="20" placeholder="资产项名称" aria-label="资产项名称"></td>'
+            + '<td class="a-num"><input class="a-input" type="number" min="0" step="0.01" value="0" data-f="initial" inputmode="decimal"></td>'
+            + '<td class="a-num"><input class="a-input" type="number" min="0" step="0.01" value="0" data-f="marketValue" inputmode="decimal"></td>'
+            + '<td class="a-num">—</td><td class="a-num">—</td><td class="a-num">—</td><td class="a-num">—</td>'
+            + '<td class="a-ops"><button type="button" class="btn-ghost btn-sm" aria-label="删除该资产项" onclick="delItem(this)">'
+            + '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></td>';
+        tbody.insertBefore(row, totalRow);
+        row.querySelector('input').addEventListener('input', () => setDirty(true));
+        row.querySelectorAll('input[data-f]').forEach(inp => inp.addEventListener('input', () => setDirty(true)));
+        setDirty(true);
+        row.querySelector('input').focus();
+    }
+
+    function delItem(btn) {
+        btn.closest('tr').remove();
+        setDirty(true);
+    }
+
+    /** 页头摘要：合计市值 + 今日盈亏 */
+    function updateSummary() {
+        const t = data ? (data.total || {}) : {};
+        document.getElementById('wsum').innerHTML =
+            '<span class="wchip">总市值 ' + fmt(t.marketValue) + ' 元</span>'
+            + '<span class="wchip">总盈亏 ' + (t.profit == null ? '—' : fmt(t.profit) + ' 元') + '</span>'
+            + '<span class="wchip">今日 ' + (t.dailyProfit == null ? '—' : fmt(t.dailyProfit) + ' 元') + '</span>';
+    }
+
+    /** 收集手工行：名称必填；权益行（只读）不参与提交 */
+    function collectItems() {
+        const out = [];
+        for (const tr of document.querySelectorAll('#tbody tr')) {
+            const nameInput = tr.querySelector('.a-name');
+            if (!nameInput) {
+                continue; // 权益行没有名称输入框
+            }
+            const name = nameInput.value.trim();
+            if (!name) {
+                toast('资产项名称不能为空', 'err');
+                return null;
+            }
+            out.push({
+                name: name,
+                initial: parseFloat(tr.querySelector('input[data-f="initial"]').value) || 0,
+                marketValue: parseFloat(tr.querySelector('input[data-f="marketValue"]').value) || 0
+            });
+        }
+        return out;
+    }
+
+    let saving = false;
+
+    async function save() {
+        if (saving) {
+            return;
+        }
+        const items = collectItems();
+        if (!items) {
+            return;
+        }
+        saving = true;
+        let r;
+        try {
+            r = await put('/api/assets/items', {items: items});
+        } finally {
+            saving = false;
+        }
+        if (!r || !r.success) {
+            return;
+        }
+        toast('已保存：' + items.length + ' 项资产', 'ok');
+        await reload();
+    }
+
+    (async function init() {
+        await loadMode();
+        // 资产是用户级私人数据，配置跟着账号走
+        if (!(await requireLogin())) {
+            return;
+        }
+        document.getElementById('mainPanel').style.display = '';
+        await reload();
+    })();
+</script>
+</body>
+</html>

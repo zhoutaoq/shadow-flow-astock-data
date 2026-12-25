@@ -1,0 +1,217 @@
+package io.github.zhoutaoq.shadowflow.biz.assets;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectWriter;
+import io.github.zhoutaoq.shadowflow.biz.store.DataDir;
+import io.github.zhoutaoq.shadowflow.biz.watch.TradeSessions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 「我的资产」配置的唯一来源：<b>每个用户一份</b>，内存里留一份，落盘一份 JSON。
+ *
+ * <p>结构上与盯盘配置（{@code WatchConfigStore}）同款：内存先改（保存即生效）再落盘（重启还在），
+ * 落盘失败只记日志。资产是用户私人数据，按 {@code userId} 隔离 ——
+ * 中国权益资产那行不在文件里（代码内置、实时算），这里只管手工项与每日快照。
+ */
+@Component
+public class AssetStore {
+
+    private static final Logger log = LoggerFactory.getLogger(AssetStore.class);
+
+    /** 每个用户一个落盘文件：assets/assets-{userId}.json */
+    private static final String FILE_PREFIX = "assets/assets-";
+    private static final String FILE_SUFFIX = ".json";
+
+    /** 手工资产项上限：一页表格扫一眼就该看完的量 */
+    private static final int MAX_ITEMS = 50;
+    /** 资产名长度上限：表格一列的宽度 */
+    private static final int MAX_NAME_LEN = 20;
+    /** 单笔金额上限（元）：一万亿，防手滑多打几个零把整页数字挤爆 */
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000");
+    /** 快照保留天数：每日盈亏只需要最近一天，留 90 天给以后看走势留余地 */
+    private static final int SNAPSHOT_DAYS = 90;
+    private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    private final DataDir dataDir;
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectWriter writer = new ObjectMapper().writerWithDefaultPrettyPrinter();
+    private final Map<Long, AssetSettings> byUser = new ConcurrentHashMap<>();
+
+    public AssetStore(DataDir dataDir) {
+        this.dataDir = dataDir;
+    }
+
+    /** 当前配置的一份拷贝，外部改它不影响内存 */
+    public synchronized AssetSettings snapshot(long userId) {
+        return copy(get(userId));
+    }
+
+    /**
+     * 保存手工资产项（整份覆盖）：先改内存（立刻生效）再落盘。
+     *
+     * @return 校验并规范化后的最新配置
+     */
+    public synchronized AssetSettings updateItems(long userId, List<AssetSettings.AssetItem> incoming) {
+        AssetSettings s = get(userId);
+        s.setItems(normalizeItems(incoming));
+        persist(userId, s);
+        log.info("[assets] 用户 {} 的资产项已更新：{} 项", userId, s.getItems().size());
+        return copy(s);
+    }
+
+    /**
+     * 落一份当日的手工项市值快照（同日覆盖）。
+     *
+     * <p>在看页面时顺手记 —— 快照只服务于「每日盈亏」，没人看就没有当日的值，
+     * 那一天的每日盈亏显示 —，是如实而不是缺陷。
+     */
+    public synchronized void recordSnapshot(long userId, Map<String, BigDecimal> values) {
+        if (values == null || values.isEmpty()) {
+            return;
+        }
+        AssetSettings s = get(userId);
+        String today = TradeSessions.nowCn().format(YMD);
+        List<AssetSettings.DaySnapshot> snaps = new ArrayList<>();
+        for (AssetSettings.DaySnapshot old : s.getSnapshots()) {
+            if (old.getDate() != null && !today.equals(old.getDate())) {
+                snaps.add(old);
+            }
+        }
+        snaps.add(new AssetSettings.DaySnapshot(today, new LinkedHashMap<>(values)));
+        snaps.sort(Comparator.comparing(AssetSettings.DaySnapshot::getDate));
+        while (snaps.size() > SNAPSHOT_DAYS) {
+            snaps.remove(0);
+        }
+        s.setSnapshots(snaps);
+        persist(userId, s);
+    }
+
+    /** 最近一个非今日的快照值：名称 → 市值；没有历史快照返回 null（每日盈亏显示 —） */
+    public synchronized Map<String, BigDecimal> previousValues(long userId, String today) {
+        AssetSettings s = get(userId);
+        AssetSettings.DaySnapshot hit = null;
+        for (AssetSettings.DaySnapshot snap : s.getSnapshots()) {
+            if (snap.getDate() == null || snap.getDate().equals(today)) {
+                continue;
+            }
+            hit = snap;
+        }
+        return hit == null ? null : new LinkedHashMap<>(hit.getValues());
+    }
+
+    /** 该用户配置的落盘路径（排查用） */
+    public Path getFile(long userId) {
+        return dataDir.file(FILE_PREFIX + userId + FILE_SUFFIX);
+    }
+
+    /* ---------------- 内部实现 ---------------- */
+
+    private synchronized AssetSettings get(long userId) {
+        AssetSettings s = byUser.get(userId);
+        if (s != null) {
+            return s;
+        }
+        s = loadOrDefaults(userId);
+        byUser.put(userId, s);
+        return s;
+    }
+
+    private AssetSettings loadOrDefaults(long userId) {
+        Path p = getFile(userId);
+        if (Files.isRegularFile(p)) {
+            try {
+                String json = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+                AssetSettings loaded = mapper.readValue(json, AssetSettings.class);
+                if (loaded != null) {
+                    loaded.setItems(normalizeItems(loaded.getItems()));
+                    log.info("[assets] 用户 {} 的资产配置已载入 {}：{} 项", userId, p, loaded.getItems().size());
+                    return loaded;
+                }
+            } catch (Exception e) {
+                log.warn("[assets] 资产配置文件解析失败 {}：{}，改用默认项", p, e.getMessage());
+            }
+        }
+        // 还没有落盘文件：给默认的 存款 / 债券 / 黄金 三项（中国权益资产是代码内置，不落盘）
+        AssetSettings s = new AssetSettings();
+        List<AssetSettings.AssetItem> defaults = new ArrayList<>();
+        defaults.add(new AssetSettings.AssetItem("存款", BigDecimal.ZERO, BigDecimal.ZERO));
+        defaults.add(new AssetSettings.AssetItem("债券", BigDecimal.ZERO, BigDecimal.ZERO));
+        defaults.add(new AssetSettings.AssetItem("黄金", BigDecimal.ZERO, BigDecimal.ZERO));
+        s.setItems(normalizeItems(defaults));
+        persist(userId, s);
+        return s;
+    }
+
+    /** 手工项规范化：名称去空去重、金额夹到 0 ~ 上限、数量截断 */
+    private List<AssetSettings.AssetItem> normalizeItems(List<AssetSettings.AssetItem> src) {
+        List<AssetSettings.AssetItem> in = src == null ? new ArrayList<>() : src;
+        List<AssetSettings.AssetItem> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (AssetSettings.AssetItem r : in) {
+            if (r == null) {
+                continue;
+            }
+            String name = r.getName() == null ? "" : r.getName().trim();
+            if (name.isEmpty() || !seen.add(name)) {
+                continue;
+            }
+            if (name.length() > MAX_NAME_LEN) {
+                name = name.substring(0, MAX_NAME_LEN);
+            }
+            out.add(new AssetSettings.AssetItem(name, clampAmount(r.getInitial()), clampAmount(r.getMarketValue())));
+            if (out.size() >= MAX_ITEMS) {
+                log.warn("[assets] 资产项超过 {} 个，多余的已忽略", MAX_ITEMS);
+                break;
+            }
+        }
+        return out;
+    }
+
+    private static BigDecimal clampAmount(BigDecimal v) {
+        if (v == null || v.signum() < 0) {
+            return BigDecimal.ZERO;
+        }
+        return v.compareTo(MAX_AMOUNT) > 0 ? MAX_AMOUNT : v;
+    }
+
+    private AssetSettings copy(AssetSettings s) {
+        AssetSettings copy = new AssetSettings();
+        List<AssetSettings.AssetItem> items = new ArrayList<>(s.getItems().size());
+        for (AssetSettings.AssetItem r : s.getItems()) {
+            items.add(new AssetSettings.AssetItem(r.getName(), r.getInitial(), r.getMarketValue()));
+        }
+        copy.setItems(items);
+        List<AssetSettings.DaySnapshot> snaps = new ArrayList<>(s.getSnapshots().size());
+        for (AssetSettings.DaySnapshot snap : s.getSnapshots()) {
+            snaps.add(new AssetSettings.DaySnapshot(snap.getDate(), new LinkedHashMap<>(snap.getValues())));
+        }
+        copy.setSnapshots(snaps);
+        return copy;
+    }
+
+    /** 写盘；失败只记日志，不影响内存里已经生效的配置 */
+    private void persist(long userId, AssetSettings s) {
+        Path target = getFile(userId);
+        try {
+            Files.write(target, writer.writeValueAsString(copy(s)).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            log.warn("[assets] 资产配置落盘失败 {}：{}（内存里的配置仍然生效）", target, e.getMessage());
+        }
+    }
+}

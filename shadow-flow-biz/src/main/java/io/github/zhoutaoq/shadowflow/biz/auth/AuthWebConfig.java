@@ -35,6 +35,8 @@ public class AuthWebConfig implements WebMvcConfigurer {
             "/api/fetch/**",
             "/api/admin/**",
             "/api/account/**",
+            // 我的资产：用户级私人数据（账户合集 + 手工资产项），与账户同一理由必须登录
+            "/api/assets/**",
             "/api/auth/logout",
             "/api/auth/password",
             // 退出代理登录：只有正处在代理中的那个登录态能调，未登录根本谈不上退出

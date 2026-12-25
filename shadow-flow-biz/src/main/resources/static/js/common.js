@@ -1457,7 +1457,8 @@ const NAV_ITEMS = [
             {key: 'backtest', text: '策略回测', href: '/pages/backtest.html', login: true},
             {key: 'watch', text: '盯盘', href: '/pages/watch.html', login: true},
             {key: 'quant', text: '量化模拟', href: '/pages/quant.html', login: true},
-            {key: 'board-watch', text: '板块监控', href: '/pages/board-watch.html', login: true}
+            {key: 'board-watch', text: '板块监控', href: '/pages/board-watch.html', login: true},
+            {key: 'assets', text: '我的资产', href: '/pages/assets.html', login: true}
         ]
     },
     {

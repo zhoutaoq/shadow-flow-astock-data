@@ -80,7 +80,9 @@ public class MenuConfigService {
                     new BuiltIn("watch", "盯盘", "/pages/watch.html"),
                     new BuiltIn("quant", "量化模拟", "/pages/quant.html"),
                     // 板块异动监控：系统级单份配置，与盯盘（每人一份）是两条独立链路
-                    new BuiltIn("board-watch", "板块监控", "/pages/board-watch.html")
+                    new BuiltIn("board-watch", "板块监控", "/pages/board-watch.html"),
+                    // 我的资产：每用户一份，权益行实时取所有账户合集
+                    new BuiltIn("assets", "我的资产", "/pages/assets.html")
             )),
             new BuiltIn("admin", "系统管理", null, Arrays.asList(
                     new BuiltIn("system", "系统配置", "/pages/system.html"),

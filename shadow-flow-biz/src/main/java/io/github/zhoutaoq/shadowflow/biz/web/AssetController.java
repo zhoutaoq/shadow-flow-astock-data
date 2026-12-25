@@ -1,0 +1,196 @@
+package io.github.zhoutaoq.shadowflow.biz.web;
+
+import io.github.zhoutaoq.shadowflow.biz.account.AccountService;
+import io.github.zhoutaoq.shadowflow.biz.account.AccountSummary;
+import io.github.zhoutaoq.shadowflow.biz.assets.AssetSettings;
+import io.github.zhoutaoq.shadowflow.biz.assets.AssetStore;
+import io.github.zhoutaoq.shadowflow.biz.auth.AuthContext;
+import io.github.zhoutaoq.shadowflow.biz.model.ApiResponse;
+import io.github.zhoutaoq.shadowflow.biz.watch.TradeSessions;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 我的资产：用户名下所有资产的合集视图（创新功能）。
+ *
+ * <p>固定第一行「中国权益资产」= 所有账户的合集，数据全部来自
+ * {@link AccountService#summary(long)} 的既有口径（当前总市值 = 持仓市值 + 可用金额，
+ * 期初 = 各账户期初市值合计，盈亏 / 比例 / 当日收益照搬），不在本接口里另算一套。
+ *
+ * <p>其余行是手工资产项（默认 存款 / 债券 / 黄金）：期初与当前市值用户自己填，
+ * 盈亏 = 当前市值 − 期初、收益率 = 盈亏 / 期初、占比 = 市值 / 全部资产市值；
+ * 「每日盈亏」靠每日市值快照（看页面时顺手落一份）与最近一个非当日快照相减，
+ * 还没有历史快照时如实显示 —。
+ *
+ * <p>页面所有登录用户都能看自己的资产；保存（增删改手工项）按创新功能的
+ * 统一门槛卡 VIP 与超管 —— 资产数据按用户隔离，看到的永远是自己的。
+ */
+@RestController
+@RequestMapping("/api/assets")
+public class AssetController {
+
+    /** 权益资产行的固定名称（需求口径：所有账户合集） */
+    private static final String EQUITY_NAME = "中国权益资产";
+    private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+
+    private final AssetStore store;
+    private final AccountService accounts;
+
+    public AssetController(AssetStore store, AccountService accounts) {
+        this.store = store;
+        this.accounts = accounts;
+    }
+
+    /** 资产总览：权益行（实时）+ 手工行（配置）+ 合计；顺手落一份当日手工项快照 */
+    @GetMapping("/summary")
+    public ApiResponse<Map<String, Object>> summary() {
+        long userId = requireUserId();
+        AccountSummary equity = accounts.summary(userId);
+        AssetSettings cfg = store.snapshot(userId);
+        String today = TradeSessions.nowCn().format(YMD);
+        Map<String, BigDecimal> prev = store.previousValues(userId, today);
+
+        // 占比的分母：全部资产（权益 + 手工）的当前市值
+        BigDecimal totalMv = equity.getTotalValue() == null ? BigDecimal.ZERO : equity.getTotalValue();
+        for (AssetSettings.AssetItem r : cfg.getItems()) {
+            totalMv = totalMv.add(nz(r.getMarketValue()));
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        rows.add(row(EQUITY_NAME, "equity",
+                nz(equity.getInitValue()), nz(equity.getTotalValue()),
+                nz(equity.getTotalProfit()), equity.getTotalProfitPercent(),
+                equity.isDayStarted() ? nz(equity.getDayProfit()) : BigDecimal.ZERO,
+                weight(nz(equity.getTotalValue()), totalMv)));
+        Map<String, BigDecimal> todayValues = new LinkedHashMap<>();
+        for (AssetSettings.AssetItem r : cfg.getItems()) {
+            BigDecimal mv = nz(r.getMarketValue());
+            todayValues.put(r.getName(), mv);
+            BigDecimal prevV = prev == null ? null : prev.get(r.getName());
+            BigDecimal daily = prevV == null ? null : mv.subtract(prevV);
+            rows.add(row(r.getName(), "manual", nz(r.getInitial()), mv,
+                    mv.subtract(nz(r.getInitial())), percentOf(mv.subtract(nz(r.getInitial())), r.getInitial()),
+                    daily, weight(mv, totalMv)));
+        }
+        // 每日盈亏的昨日基准取完再落当日快照：同一天的多次刷新只覆盖同一条
+        store.recordSnapshot(userId, todayValues);
+
+        BigDecimal sumInitial = nz(equity.getInitValue());
+        BigDecimal sumProfit = nz(equity.getTotalProfit());
+        // 权益行的每日盈亏恒有值（未开盘按 0），合计恒可给数
+        BigDecimal sumDaily = equity.isDayStarted() ? nz(equity.getDayProfit()) : BigDecimal.ZERO;
+        for (Map<String, Object> row : rows.subList(1, rows.size())) {
+            sumInitial = sumInitial.add((BigDecimal) row.get("initial"));
+            sumProfit = sumProfit.add((BigDecimal) row.get("profit"));
+            BigDecimal d = (BigDecimal) row.get("dailyProfit");
+            if (d != null) {
+                sumDaily = sumDaily.add(d);
+            }
+        }
+        Map<String, Object> total = row("合计", "total", sumInitial, totalMv, sumProfit,
+                percentOf(sumProfit, sumInitial), sumDaily, BigDecimal.valueOf(100));
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("items", rows);
+        data.put("total", total);
+        data.put("dayStarted", equity.isDayStarted());
+        return ApiResponse.ok(data);
+    }
+
+    /** 保存手工资产项（整份覆盖）：权益行不在提交里，丢了也会按内置补回来 */
+    @PutMapping("/items")
+    public ApiResponse<Map<String, Object>> save(@RequestBody(required = false) Map<String, Object> body) {
+        requireVipOrAdmin();
+        long userId = requireUserId();
+        List<AssetSettings.AssetItem> items = new ArrayList<>();
+        if (body != null && body.get("items") instanceof List) {
+            for (Object o : (List<?>) body.get("items")) {
+                if (!(o instanceof Map)) {
+                    continue;
+                }
+                Map<?, ?> m = (Map<?, ?>) o;
+                items.add(new AssetSettings.AssetItem(
+                        m.get("name") == null ? null : String.valueOf(m.get("name")),
+                        decimal(m.get("initial")), decimal(m.get("marketValue"))));
+            }
+        }
+        store.updateItems(userId, items);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("items", store.snapshot(userId).getItems());
+        return ApiResponse.ok(data, "已保存并生效");
+    }
+
+    /* ---------------- 组装与工具 ---------------- */
+
+    /** 一行资产的展示字段：盈亏 = 当前 − 期初，收益率 = 盈亏 / 期初，占比由调用方算好传入 */
+    private static Map<String, Object> row(String name, String type, BigDecimal initial,
+                                           BigDecimal marketValue, BigDecimal profit,
+                                           BigDecimal profitRate, BigDecimal dailyProfit, BigDecimal weight) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("name", name);
+        m.put("type", type);
+        m.put("initial", initial);
+        m.put("marketValue", marketValue);
+        m.put("profit", profit);
+        m.put("profitRate", profitRate);
+        m.put("dailyProfit", dailyProfit);
+        m.put("weight", weight);
+        return m;
+    }
+
+    /** 占比（%）：分母非正时给 null，页面显示 — */
+    private static BigDecimal weight(BigDecimal mv, BigDecimal totalMv) {
+        if (totalMv.signum() <= 0) {
+            return null;
+        }
+        return mv.multiply(BigDecimal.valueOf(100)).divide(totalMv, 2, BigDecimal.ROUND_HALF_UP);
+    }
+
+    /** 收益率（%）：期初为 0（没填）时给 null，不硬凑出一个无穷大 */
+    private static BigDecimal percentOf(BigDecimal profit, BigDecimal initial) {
+        if (initial == null || initial.signum() <= 0) {
+            return null;
+        }
+        return profit.multiply(BigDecimal.valueOf(100)).divide(initial, 2, BigDecimal.ROUND_HALF_UP);
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal decimal(Object v) {
+        if (v == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(String.valueOf(v).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static long requireUserId() {
+        long userId = AuthContext.currentUserId();
+        if (userId <= 0) {
+            throw new IllegalArgumentException("请先登录");
+        }
+        return userId;
+    }
+
+    /** 创新功能的写操作门槛：页面人人可看，保存仅 VIP 与超管 */
+    private static void requireVipOrAdmin() {
+        if (!AuthContext.isVipOrAdmin()) {
+            throw new IllegalArgumentException("创新功能仅对 VIP 开放，如需使用请联系超管开通");
+        }
+    }
+}
