@@ -26,11 +26,14 @@
         .a-toolbar .grow { flex: 1; }
         /* 行名点开按天明细（子页面） */
         .a-link { cursor: pointer; color: var(--primary); border-bottom: 1px dashed var(--primary); }
-        /* 占比图与构成表左右两栏，窄屏折回上下；表过宽时卡内横向滚动 */
+        /* 占比图与构成表左右两栏，窄屏折回上下；表过宽时卡内横向滚动。
+           watch.css 给 .wcard 定死了 grid-column: span 12（每卡独占整行），
+           必须在这里改回 auto，否则两栏会被撑成上下堆叠 */
         .a-cols {
             display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
             gap: 14px; align-items: start;
         }
+        .a-cols > .wcard { grid-column: auto; }
         @media (max-width: 980px) {
             .a-cols { grid-template-columns: 1fr; }
         }
