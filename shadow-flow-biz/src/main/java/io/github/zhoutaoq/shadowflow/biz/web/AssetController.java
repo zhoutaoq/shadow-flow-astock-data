@@ -106,9 +106,41 @@ public class AssetController {
         // 合计行同样按天落盘（需求：合计保存每天的结果），明细与走势同权益行一个口径
         store.recordTotalSnapshot(userId, new AssetSettings.TotalSnapshot(today, sumInitial, totalMv, sumProfit));
 
+        // 负债：信用卡 = 初始额度 − 当前额度，一般负债 = 直接填的金额；负差额按 0 计
+        BigDecimal totalDebt = BigDecimal.ZERO;
+        for (AssetSettings.LiabilityItem l : cfg.getLiabilities()) {
+            totalDebt = totalDebt.add(liabilityDebt(l));
+        }
+        List<Map<String, Object>> liabilityRows = new ArrayList<>();
+        for (AssetSettings.LiabilityItem l : cfg.getLiabilities()) {
+            BigDecimal debt = liabilityDebt(l);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("name", l.getName());
+            m.put("type", "credit".equals(l.getType()) ? "credit" : "general");
+            m.put("initialLimit", nz(l.getInitialLimit()));
+            m.put("currentLimit", nz(l.getCurrentLimit()));
+            m.put("amount", nz(l.getAmount()));
+            m.put("debt", debt);
+            m.put("weight", weight(debt, totalDebt));
+            liabilityRows.add(m);
+        }
+        Map<String, Object> liabilityTotal = new LinkedHashMap<>();
+        liabilityTotal.put("name", "负债合计");
+        liabilityTotal.put("debt", totalDebt);
+        liabilityTotal.put("weight", totalDebt.signum() > 0 ? BigDecimal.valueOf(100) : null);
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("totalAssets", totalMv);
+        summary.put("totalLiabilities", totalDebt);
+        summary.put("netAssets", totalMv.subtract(totalDebt));
+        summary.put("netProfit", sumProfit);
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", rows);
         data.put("total", total);
+        data.put("liabilities", liabilityRows);
+        data.put("liabilityTotal", liabilityTotal);
+        data.put("summary", summary);
         data.put("dayStarted", equity.isDayStarted());
         return ApiResponse.ok(data);
     }
@@ -136,6 +168,30 @@ public class AssetController {
         return ApiResponse.ok(data, "已保存并生效");
     }
 
+    /** 保存负债项（整份覆盖）：信用卡传 initialLimit/currentLimit，一般负债传 amount */
+    @PutMapping("/liabilities")
+    public ApiResponse<Map<String, Object>> saveLiabilities(@RequestBody(required = false) Map<String, Object> body) {
+        requireVipOrAdmin();
+        long userId = requireUserId();
+        List<AssetSettings.LiabilityItem> items = new ArrayList<>();
+        if (body != null && body.get("liabilities") instanceof List) {
+            for (Object o : (List<?>) body.get("liabilities")) {
+                if (!(o instanceof Map)) {
+                    continue;
+                }
+                Map<?, ?> m = (Map<?, ?>) o;
+                items.add(new AssetSettings.LiabilityItem(
+                        m.get("name") == null ? null : String.valueOf(m.get("name")),
+                        m.get("type") == null ? null : String.valueOf(m.get("type")),
+                        decimal(m.get("initialLimit")), decimal(m.get("currentLimit")), decimal(m.get("amount"))));
+            }
+        }
+        store.updateLiabilities(userId, items);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("liabilities", store.snapshot(userId).getLiabilities());
+        return ApiResponse.ok(data, "已保存并生效");
+    }
+
     /**
      * 按天明细：{@code type=equity} 给权益行每日快照（落盘值原样返回，不实时重算）；
      * {@code type=manual} + {@code name} 给该手工项的变更明细（一天多次改只留当天最后一次）。
@@ -147,24 +203,36 @@ public class AssetController {
         List<Map<String, Object>> rows = new ArrayList<>();
         if ("equity".equals(type)) {
             for (AssetSettings.EquitySnapshot s : store.equityHistory(userId)) {
-                rows.add(row(s.getDate(), "equity", nz(s.getInitial()), nz(s.getTotalValue()),
-                        nz(s.getProfit()), null, null, null));
+                rows.add(historyRow(s.getDate(), "equity", nz(s.getInitial()), nz(s.getTotalValue()),
+                        nz(s.getProfit())));
             }
         } else if ("total".equals(type)) {
             for (AssetSettings.TotalSnapshot s : store.totalHistory(userId)) {
-                rows.add(row(s.getDate(), "total", nz(s.getInitial()), nz(s.getTotalValue()),
-                        nz(s.getProfit()), null, null, null));
+                rows.add(historyRow(s.getDate(), "total", nz(s.getInitial()), nz(s.getTotalValue()),
+                        nz(s.getProfit())));
             }
         } else if ("manual".equals(type)) {
             for (AssetSettings.ChangeRecord r : store.changeHistory(userId, name)) {
-                rows.add(row(r.getDate(), "manual", nz(r.getInitial()), nz(r.getMarketValue()),
-                        nz(r.getMarketValue()).subtract(nz(r.getInitial())), null, null, null));
+                rows.add(historyRow(r.getDate(), "manual", nz(r.getInitial()), nz(r.getMarketValue()),
+                        nz(r.getMarketValue()).subtract(nz(r.getInitial()))));
             }
         }
         return ApiResponse.ok(rows);
     }
 
     /* ---------------- 组装与工具 ---------------- */
+
+    /** 按天明细的一行：字段名 date 对应页面按日期聚合，不沿用总览行的 name */
+    private static Map<String, Object> historyRow(String date, String type, BigDecimal initial,
+                                                  BigDecimal marketValue, BigDecimal profit) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("date", date);
+        m.put("type", type);
+        m.put("initial", initial);
+        m.put("marketValue", marketValue);
+        m.put("profit", profit);
+        return m;
+    }
 
     /** 一行资产的展示字段：盈亏 = 当前 − 期初，收益率 = 盈亏 / 期初，占比由调用方算好传入 */
     private static Map<String, Object> row(String name, String type, BigDecimal initial,
@@ -180,6 +248,15 @@ public class AssetController {
         m.put("dailyProfit", dailyProfit);
         m.put("weight", weight);
         return m;
+    }
+
+    /** 单个负债项的负债金额：信用卡取额度差（不低于 0），一般负债取登记金额 */
+    private static BigDecimal liabilityDebt(AssetSettings.LiabilityItem l) {
+        if ("credit".equals(l.getType())) {
+            BigDecimal diff = nz(l.getInitialLimit()).subtract(nz(l.getCurrentLimit()));
+            return diff.signum() < 0 ? BigDecimal.ZERO : diff;
+        }
+        return nz(l.getAmount());
     }
 
     /** 占比（%）：分母非正时给 null，页面显示 — */

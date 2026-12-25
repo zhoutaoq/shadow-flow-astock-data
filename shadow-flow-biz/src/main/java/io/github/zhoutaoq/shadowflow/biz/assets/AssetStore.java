@@ -82,6 +82,15 @@ public class AssetStore {
         return copy(s);
     }
 
+    /** 保存负债项（整份覆盖）：信用卡记初始/当前额度，一般负债记金额，均按用户隔离落盘 */
+    public synchronized AssetSettings updateLiabilities(long userId, List<AssetSettings.LiabilityItem> incoming) {
+        AssetSettings s = get(userId);
+        s.setLiabilities(normalizeLiabilities(incoming));
+        persist(userId, s);
+        log.info("[assets] 用户 {} 的负债项已更新：{} 项", userId, s.getLiabilities().size());
+        return copy(s);
+    }
+
     /** 落一份当日的权益行快照（同日覆盖）：盈亏明细按天看的就是这份记录 */
     public synchronized void recordEquitySnapshot(long userId, AssetSettings.EquitySnapshot snap) {
         if (snap == null || snap.getDate() == null) {
@@ -240,6 +249,7 @@ public class AssetStore {
                 AssetSettings loaded = mapper.readValue(json, AssetSettings.class);
                 if (loaded != null) {
                     loaded.setItems(normalizeItems(loaded.getItems()));
+                    loaded.setLiabilities(normalizeLiabilities(loaded.getLiabilities()));
                     log.info("[assets] 用户 {} 的资产配置已载入 {}：{} 项", userId, p, loaded.getItems().size());
                     return loaded;
                 }
@@ -283,6 +293,37 @@ public class AssetStore {
         return out;
     }
 
+    private List<AssetSettings.LiabilityItem> normalizeLiabilities(List<AssetSettings.LiabilityItem> src) {
+        List<AssetSettings.LiabilityItem> in = src == null ? new ArrayList<>() : src;
+        List<AssetSettings.LiabilityItem> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (AssetSettings.LiabilityItem r : in) {
+            if (r == null) {
+                continue;
+            }
+            String name = r.getName() == null ? "" : r.getName().trim();
+            if (name.isEmpty() || !seen.add(name)) {
+                continue;
+            }
+            if (name.length() > MAX_NAME_LEN) {
+                name = name.substring(0, MAX_NAME_LEN);
+            }
+            String type = "credit".equals(r.getType()) ? "credit" : "general";
+            if ("credit".equals(type)) {
+                out.add(new AssetSettings.LiabilityItem(name, type,
+                        clampAmount(r.getInitialLimit()), clampAmount(r.getCurrentLimit()), BigDecimal.ZERO));
+            } else {
+                out.add(new AssetSettings.LiabilityItem(name, type,
+                        BigDecimal.ZERO, BigDecimal.ZERO, clampAmount(r.getAmount())));
+            }
+            if (out.size() >= MAX_ITEMS) {
+                log.warn("[assets] 负债项超过 {} 个，多余的已忽略", MAX_ITEMS);
+                break;
+            }
+        }
+        return out;
+    }
+
     private static BigDecimal clampAmount(BigDecimal v) {
         if (v == null || v.signum() < 0) {
             return BigDecimal.ZERO;
@@ -313,6 +354,12 @@ public class AssetStore {
             logs.add(new AssetSettings.ChangeRecord(r.getDate(), r.getName(), r.getInitial(), r.getMarketValue()));
         }
         copy.setChangeLog(logs);
+        List<AssetSettings.LiabilityItem> liabilities = new ArrayList<>(s.getLiabilities().size());
+        for (AssetSettings.LiabilityItem r : s.getLiabilities()) {
+            liabilities.add(new AssetSettings.LiabilityItem(r.getName(), r.getType(),
+                    r.getInitialLimit(), r.getCurrentLimit(), r.getAmount()));
+        }
+        copy.setLiabilities(liabilities);
         return copy;
     }
 

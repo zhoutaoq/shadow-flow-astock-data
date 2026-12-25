@@ -37,6 +37,9 @@ public class AssetSettings {
     /** 手工项人为变更记录：按「日期 + 名称」合并，一天改多次只留当天最后一次 */
     private List<ChangeRecord> changeLog = new ArrayList<>();
 
+    /** 负债项：信用卡按初始额度 − 当前额度算负债，一般负债直接记金额 */
+    private List<LiabilityItem> liabilities = new ArrayList<>();
+
     public List<AssetItem> getItems() {
         return items;
     }
@@ -75,6 +78,14 @@ public class AssetSettings {
 
     public void setChangeLog(List<ChangeRecord> changeLog) {
         this.changeLog = changeLog == null ? new ArrayList<>() : changeLog;
+    }
+
+    public List<LiabilityItem> getLiabilities() {
+        return liabilities;
+    }
+
+    public void setLiabilities(List<LiabilityItem> liabilities) {
+        this.liabilities = liabilities == null ? new ArrayList<>() : liabilities;
     }
 
     /** 一个手工资产项：名称即唯一键（重名后到让先到），金额只填两个 */
@@ -257,6 +268,71 @@ public class AssetSettings {
 
         public void setProfit(BigDecimal profit) {
             this.profit = profit;
+        }
+    }
+
+    /** 一个负债项：type = credit（信用卡，初始额度 − 当前额度 = 负债）或 general（一般负债，直接记金额） */
+    public static class LiabilityItem {
+
+        private String name;
+        /** credit / general */
+        private String type = "general";
+        /** 信用卡初始额度（元） */
+        private BigDecimal initialLimit = BigDecimal.ZERO;
+        /** 信用卡当前可用额度（元） */
+        private BigDecimal currentLimit = BigDecimal.ZERO;
+        /** 一般负债金额（元） */
+        private BigDecimal amount = BigDecimal.ZERO;
+
+        public LiabilityItem() {
+        }
+
+        public LiabilityItem(String name, String type, BigDecimal initialLimit, BigDecimal currentLimit, BigDecimal amount) {
+            this.name = name;
+            this.type = type;
+            this.initialLimit = initialLimit;
+            this.currentLimit = currentLimit;
+            this.amount = amount;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public String getType() {
+            return type;
+        }
+
+        public void setType(String type) {
+            this.type = type;
+        }
+
+        public BigDecimal getInitialLimit() {
+            return initialLimit;
+        }
+
+        public void setInitialLimit(BigDecimal initialLimit) {
+            this.initialLimit = initialLimit;
+        }
+
+        public BigDecimal getCurrentLimit() {
+            return currentLimit;
+        }
+
+        public void setCurrentLimit(BigDecimal currentLimit) {
+            this.currentLimit = currentLimit;
+        }
+
+        public BigDecimal getAmount() {
+            return amount;
+        }
+
+        public void setAmount(BigDecimal amount) {
+            this.amount = amount;
         }
     }
 

@@ -33,21 +33,30 @@
             display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
             gap: 16px; align-items: stretch;
         }
+        .a-cols + .a-cols { margin-top: 16px; }
         .a-cols > .wcard { grid-column: auto; }
         @media (max-width: 980px) {
             .a-cols { grid-template-columns: 1fr; }
         }
         .a-scroll { overflow-x: auto; }
+        .a-empty { text-align: center; color: var(--text-dim); padding: 26px 12px !important; font-size: var(--fs-12); }
+        .a-total td { font-weight: 700; border-top: 1px solid var(--border); }
+        .a-badge {
+            display: inline-block; padding: 2px 8px; border-radius: var(--r-pill);
+            font-size: var(--fs-11); background: var(--bg-input); color: var(--text-dim);
+        }
+        .a-badge-credit { background: rgba(245, 158, 11, .14); color: #d97706; }
         /* 页头摘要徽标里的数字同步加大加粗 */
         .wsum .wchip { font-weight: 700; font-size: 15px; height: auto; padding: 3px 12px; }
         /* 编辑弹窗里的表单字段（站内弹窗通用结构，字段样式页内自带） */
         .m-field { margin-bottom: 12px; }
         .m-field label { display: block; font-size: var(--fs-12); color: var(--text-dim); margin-bottom: 5px; }
-        .m-field input {
+        .m-field input, .m-field select {
             width: 100%; box-sizing: border-box; padding: 8px 10px;
             border-radius: var(--r-ctl); border: 1px solid var(--border);
             background: var(--bg-input); color: var(--text);
         }
+        .m-hint { font-size: var(--fs-12); color: var(--text-dim); margin: -4px 0 12px; }
     </style>
 </head>
 <body>
@@ -112,6 +121,52 @@
                     </tr>
                     </thead>
                     <tbody id="tbody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        </div>
+
+        <!-- 我的负债：左负债占比环形图，右负债列表 -->
+        <div class="a-cols">
+
+        <section class="wcard wcard-f">
+            <header class="wcard-hd">
+                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19"/><path d="M6 15h4"/></svg></span>
+                <h2>负债占比</h2>
+                <span class="wcard-note" id="liabPieNote"></span>
+            </header>
+            <div class="wcard-bd">
+                <div id="liabPie" style="width:100%;height:380px"></div>
+            </div>
+        </section>
+
+        <section class="wcard wcard-f">
+            <header class="wcard-hd">
+                <span class="wcard-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M18 15v6M15 18h6"/></svg></span>
+                <h2>我的负债</h2>
+                <span class="wcard-note" id="liabNote"></span>
+            </header>
+            <div class="wcard-bd a-scroll">
+                <div class="a-toolbar">
+                    <span class="a-note grow">信用卡登记初始额度与当前额度，负债金额 = 初始额度 − 当前额度；一般负债直接填名称与金额。负债金额参与页头总负债、净资产汇总。</span>
+                    <button type="button" class="btn-ghost btn-sm" onclick="openLiabEditor()">
+                        <span aria-hidden="true">＋</span> 添加负债项
+                    </button>
+                </div>
+                <table class="grid a-table">
+                    <thead>
+                    <tr>
+                        <th>负债项</th>
+                        <th>类型</th>
+                        <th class="a-num">初始额度（元）</th>
+                        <th class="a-num">当前额度（元）</th>
+                        <th class="a-num">负债金额（元）</th>
+                        <th class="a-num">占比</th>
+                        <th class="a-ops">操作</th>
+                    </tr>
+                    </thead>
+                    <tbody id="liabBody"></tbody>
                 </table>
             </div>
         </section>
@@ -192,6 +247,7 @@
         document.getElementById('dayNote').textContent = data.dayStarted
             ? '今日盘中口径' : '今日未开盘：每日盈亏按 0 计';
         renderPie();
+        renderLiabilities();
         updateSummary();
     }
 
@@ -241,19 +297,106 @@
         pieChart.resize();
     }
 
+    let liabPieChart = null;
+
+    /** 负债占比环形图：只收负债金额大于 0 的项目 */
+    function renderLiabPie() {
+        const el = document.getElementById('liabPie');
+        const items = (data.liabilities || [])
+            .filter(i => Number(i.debt) > 0)
+            .map(i => ({name: i.name, value: Number(i.debt)}));
+        if (!items.length) {
+            el.style.display = 'none';
+            document.getElementById('liabPieNote').textContent = '还没有负债金额大于 0 的负债项';
+            if (liabPieChart) {
+                liabPieChart.clear();
+            }
+            return;
+        }
+        el.style.display = '';
+        const lt = data.liabilityTotal || {};
+        document.getElementById('liabPieNote').textContent = '按负债金额合计 ' + fmt(lt.debt) + ' 元';
+        liabPieChart = liabPieChart || echarts.init(el);
+        liabPieChart.setOption({
+            color: ['#e5484d', '#f76808', '#f59e0b', '#d97706', '#c2410c', '#9a3412'],
+            tooltip: {trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）'},
+            legend: {
+                orient: 'vertical', right: 12, top: 'middle',
+                textStyle: {color: '#9aa0aa', fontSize: 14},
+                itemWidth: 16, itemHeight: 10
+            },
+            series: [{
+                type: 'pie',
+                radius: ['42%', '68%'],
+                center: ['36%', '52%'],
+                avoidLabelOverlap: true,
+                itemStyle: {borderRadius: 6, borderWidth: 2},
+                label: {color: '#9aa0aa', fontSize: 14, formatter: '{b}\n{d}%'},
+                labelLine: {lineStyle: {color: '#5a5f68'}, length: 16, length2: 12},
+                data: items
+            }]
+        }, true);
+        liabPieChart.resize();
+    }
+
+    function liabTypeName(t) {
+        return t === 'credit' ? '信用卡' : '一般负债';
+    }
+
+    /** 负债列表：信用卡展示初始/当前额度，一般负债只展示金额；末行负债合计 */
+    function renderLiabilities() {
+        const list = data.liabilities || [];
+        const rows = [];
+        for (const it of list) {
+            const credit = it.type === 'credit';
+            const act = 'data-name="' + esc(it.name) + '"';
+            rows.push('<tr>'
+                + '<td>' + esc(it.name) + '</td>'
+                + '<td><span class="a-badge' + (credit ? ' a-badge-credit' : '') + '">' + liabTypeName(it.type) + '</span></td>'
+                + '<td class="a-num">' + (credit ? paint(it.initialLimit) : '—') + '</td>'
+                + '<td class="a-num">' + (credit ? paint(it.currentLimit) : '—') + '</td>'
+                + '<td class="a-num">' + paint(it.debt) + '</td>'
+                + '<td class="a-num">' + (it.weight == null ? '—' : pctText(it.weight)) + '</td>'
+                + '<td class="a-ops">'
+                + '<button class="btn-sm btn-ghost" data-act="edit" ' + act + '>编辑</button>'
+                + '<button class="btn-sm btn-ghost" data-act="del" ' + act + '>删除</button>'
+                + '</td></tr>');
+        }
+        if (list.length) {
+            const lt = data.liabilityTotal || {};
+            rows.push('<tr class="a-total">'
+                + '<td>负债合计</td><td></td>'
+                + '<td class="a-num">—</td><td class="a-num">—</td>'
+                + '<td class="a-num">' + paint(lt.debt) + '</td>'
+                + '<td class="a-num">' + (lt.weight == null ? '—' : pctText(lt.weight)) + '</td>'
+                + '<td class="a-ops"></td></tr>');
+        } else {
+            rows.push('<tr><td colspan="7" class="a-empty">还没有负债项：点右上角「添加负债项」登记信用卡或一般负债</td></tr>');
+        }
+        document.getElementById('liabBody').innerHTML = rows.join('');
+        document.getElementById('liabNote').textContent = list.length ? '共 ' + list.length + ' 项' : '';
+        renderLiabPie();
+    }
+
     window.addEventListener('resize', () => {
         if (pieChart) {
             pieChart.resize();
         }
+        if (liabPieChart) {
+            liabPieChart.resize();
+        }
     });
 
-    /** 页头摘要：合计市值 + 总盈亏 + 今日盈亏 */
+    /** 页头摘要：总资产 / 总负债 / 净资产 / 净收益 */
     function updateSummary() {
-        const t = data ? (data.total || {}) : {};
+        const s = data ? (data.summary || {}) : {};
+        const profit = Number(s.netProfit);
+        const profitCls = (!isFinite(profit) || profit === 0) ? 'a-flat' : (profit > 0 ? 'a-up' : 'a-down');
         document.getElementById('wsum').innerHTML =
-            '<span class="wchip">总市值 ' + fmt(t.marketValue) + ' 元</span>'
-            + '<span class="wchip">总盈亏 ' + (t.profit == null ? '—' : fmt(t.profit) + ' 元') + '</span>'
-            + '<span class="wchip">今日 ' + (t.dailyProfit == null ? '—' : fmt(t.dailyProfit) + ' 元') + '</span>';
+            '<span class="wchip">总资产 ' + fmt(s.totalAssets) + ' 元</span>'
+            + '<span class="wchip">总负债 ' + fmt(s.totalLiabilities) + ' 元</span>'
+            + '<span class="wchip">净资产 ' + fmt(s.netAssets) + ' 元</span>'
+            + '<span class="wchip ' + profitCls + '">净收益 ' + fmt(s.netProfit) + ' 元</span>';
     }
 
     /** 按天明细：子页面分页展示 + 走势图 */
@@ -386,6 +529,172 @@
         toast('已删除：' + name, 'ok');
         await reload();
     }
+
+    /* ==================== 负债编辑弹窗（信用卡 / 一般负债） ==================== */
+
+    function liabilityPayload() {
+        return (data.liabilities || []).map(i => ({
+            name: i.name,
+            type: i.type,
+            initialLimit: i.initialLimit,
+            currentLimit: i.currentLimit,
+            amount: i.amount
+        }));
+    }
+
+    function syncLiabType() {
+        const type = document.getElementById('liabType').value;
+        document.getElementById('liabCreditFields').style.display = type === 'credit' ? '' : 'none';
+        document.getElementById('liabGeneralFields').style.display = type === 'general' ? '' : 'none';
+        if (type === 'credit') {
+            const initial = parseFloat(document.getElementById('liabInitial').value) || 0;
+            const current = parseFloat(document.getElementById('liabCurrent').value) || 0;
+            document.getElementById('liabDebtPreview').textContent =
+                '负债金额 = 初始额度 − 当前额度 = ' + fmt(Math.max(0, initial - current)) + ' 元';
+        }
+    }
+
+    function openLiabEditor(oldName) {
+        const list = data.liabilities || [];
+        const editing = oldName ? (list.find(i => i.name === oldName) || null) : null;
+        let mask = document.getElementById('liabMask');
+        if (!mask) {
+            mask = document.createElement('div');
+            mask.className = 'mask';
+            mask.id = 'liabMask';
+            mask.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="编辑负债项">'
+                + '<h3 id="liabTitle"></h3>'
+                + '<div class="m-field"><label for="liabType">负债类型</label>'
+                + '<select id="liabType">'
+                + '<option value="credit">信用卡（初始额度 − 当前额度）</option>'
+                + '<option value="general">一般负债（直接填金额）</option>'
+                + '</select></div>'
+                + '<div class="m-field"><label for="liabName">负债项名称</label>'
+                + '<input type="text" id="liabName" maxlength="20" placeholder="如：招行信用卡 / 房贷"></div>'
+                + '<div id="liabCreditFields">'
+                + '<div class="m-field"><label for="liabInitial">初始额度（元）</label>'
+                + '<input type="number" id="liabInitial" min="0" step="0.01" inputmode="decimal"></div>'
+                + '<div class="m-field"><label for="liabCurrent">当前额度（元）</label>'
+                + '<input type="number" id="liabCurrent" min="0" step="0.01" inputmode="decimal"></div>'
+                + '<div class="m-hint" id="liabDebtPreview"></div>'
+                + '</div>'
+                + '<div id="liabGeneralFields">'
+                + '<div class="m-field"><label for="liabAmount">负债金额（元）</label>'
+                + '<input type="number" id="liabAmount" min="0" step="0.01" inputmode="decimal"></div>'
+                + '</div>'
+                + '<div class="modal-actions">'
+                + '<button class="btn-ghost" onclick="closeLiabEditor()">取消</button>'
+                + '<button id="liabSave">保存</button>'
+                + '</div></div>';
+            document.body.appendChild(mask);
+            mask.addEventListener('mousedown', e => {
+                if (e.target === mask) {
+                    closeLiabEditor();
+                }
+            });
+            mask.querySelector('#liabSave').addEventListener('click', submitLiabEditor);
+            document.getElementById('liabType').addEventListener('change', syncLiabType);
+            document.getElementById('liabInitial').addEventListener('input', syncLiabType);
+            document.getElementById('liabCurrent').addEventListener('input', syncLiabType);
+        }
+        mask.dataset.editing = oldName || '';
+        document.getElementById('liabTitle').textContent = oldName ? '编辑负债项：' + oldName : '添加负债项';
+        document.getElementById('liabType').value = editing ? editing.type : 'credit';
+        document.getElementById('liabName').value = editing ? editing.name : '';
+        document.getElementById('liabInitial').value = editing ? editing.initialLimit : 0;
+        document.getElementById('liabCurrent').value = editing ? editing.currentLimit : 0;
+        document.getElementById('liabAmount').value = editing ? editing.amount : 0;
+        syncLiabType();
+        mask.classList.add('show');
+        setTimeout(() => document.getElementById('liabName').focus(), 60);
+    }
+
+    function closeLiabEditor() {
+        const mask = document.getElementById('liabMask');
+        if (mask) {
+            mask.classList.remove('show');
+        }
+    }
+
+    let liabSaving = false;
+
+    async function submitLiabEditor() {
+        if (liabSaving) {
+            return;
+        }
+        const mask = document.getElementById('liabMask');
+        const name = document.getElementById('liabName').value.trim();
+        if (!name) {
+            return toast('负债项名称不能为空', 'err');
+        }
+        const type = document.getElementById('liabType').value;
+        const original = mask.dataset.editing || null;
+        const list = liabilityPayload();
+        if (list.some(i => i.name === name && i.name !== original)) {
+            return toast('负债项「' + name + '」已存在', 'err');
+        }
+        const item = {
+            name: name,
+            type: type,
+            initialLimit: 0,
+            currentLimit: 0,
+            amount: 0
+        };
+        if (type === 'credit') {
+            item.initialLimit = parseFloat(document.getElementById('liabInitial').value) || 0;
+            item.currentLimit = parseFloat(document.getElementById('liabCurrent').value) || 0;
+        } else {
+            item.amount = parseFloat(document.getElementById('liabAmount').value) || 0;
+        }
+        if (original) {
+            const idx = list.findIndex(i => i.name === original);
+            if (idx >= 0) {
+                list[idx] = item;
+            } else {
+                list.push(item);
+            }
+        } else {
+            list.push(item);
+        }
+        liabSaving = true;
+        let r;
+        try {
+            r = await put('/api/assets/liabilities', {liabilities: list});
+        } finally {
+            liabSaving = false;
+        }
+        if (!r || !r.success) {
+            return;
+        }
+        closeLiabEditor();
+        toast('已保存：' + name, 'ok');
+        await reload();
+    }
+
+    async function removeLiability(name) {
+        if (!confirm('删除负债项「' + name + '」？')) {
+            return;
+        }
+        const list = liabilityPayload().filter(i => i.name !== name);
+        const r = await put('/api/assets/liabilities', {liabilities: list});
+        if (!r || !r.success) {
+            return;
+        }
+        toast('已删除：' + name, 'ok');
+        await reload();
+    }
+
+    document.getElementById('liabBody').addEventListener('click', e => {
+        const el = e.target.closest('[data-act]');
+        if (!el) {
+            return;
+        }
+        if (el.dataset.act === 'edit') {
+            openLiabEditor(el.dataset.name);
+        } else if (el.dataset.act === 'del') {
+            removeLiability(el.dataset.name);
+        }
+    });
 
     (async function init() {
         await loadMode();
