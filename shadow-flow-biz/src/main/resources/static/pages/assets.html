@@ -218,6 +218,8 @@
         document.getElementById('pieNote').textContent =
             '按当前市值合计 ' + fmt(data.total ? data.total.marketValue : 0) + ' 元';
         pieChart = pieChart || echarts.init(el);
+        // 第二个参数 true = notMerge 全量重建：资产项增删改后必须整图重画，
+        // 增量合并会在项目数量/名称变化时残留旧扇区，表现为"占比不重算"
         pieChart.setOption({
             tooltip: {trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）'},
             legend: {
@@ -235,7 +237,7 @@
                 labelLine: {lineStyle: {color: '#5a5f68'}, length: 16, length2: 12},
                 data: items
             }]
-        });
+        }, true);
         pieChart.resize();
     }
 
