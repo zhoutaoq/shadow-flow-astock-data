@@ -1,5 +1,8 @@
 name: 构建并发布到生产
 
+# 流水线已关闭：推送不触发自动发布，手动运行也不会执行部署任务。
+# 恢复发布时去掉 deploy 作业的 if: false 并恢复 push 触发即可。
+
 # 推送到 github / main 分支即自动：Maven 打包 -> 上传 jar -> 远端重启 -> 探活。
 # 也可在 GitHub 页面 Actions 里手动 Run workflow。
 #
@@ -18,10 +21,6 @@ name: 构建并发布到生产
 # 构建产物里不含任何凭据（详见 AGENTS.md 第 2 节）。
 
 on:
-  push:
-    branches:
-      - github
-      - main
   workflow_dispatch:
 
 concurrency:
@@ -31,6 +30,7 @@ concurrency:
 jobs:
   deploy:
     name: 打包并重启线上服务
+    if: false
     runs-on: ubuntu-latest
 
     steps:
