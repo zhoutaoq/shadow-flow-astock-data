@@ -59,8 +59,8 @@ public class MenuConfigService {
      * <p>与前端 {@code js/common.js} 的 {@code NAV_ITEMS} 一一对应，两边都改才算加了一个菜单。
      * 地址与权限只在前端那份里，配置页拿不到也改不了。
      *
-     * <p>四个一级分组：基本功能（匿名可用的看盘工具）/ 我的账户 / 创新功能（页面人人可看，
-     * 写操作由后端卡 VIP）/ 系统管理（超管专属）；概览与问题反馈是独立的一级项，
+     * <p>三个一级分组：基本功能（匿名可用的看盘工具）/ 创新功能（页面人人可看，
+     * 写操作由后端卡 VIP）/ 系统管理（超管专属）；概览、我的账户与问题反馈是独立的一级项，
      * 问题反馈按需求固定垫底。
      */
     private static final List<BuiltIn> BUILT_IN = Collections.unmodifiableList(Arrays.asList(
@@ -71,10 +71,7 @@ public class MenuConfigService {
                     new BuiltIn("market-live", "实时行情查看", "/pages/market-live.html"),
                     new BuiltIn("news", "实时资讯", "/pages/news.html")
             )),
-            // 组 key 用 mine 而不是 account：与子项 account 撞 key 会让扁平索引互相覆盖
-            new BuiltIn("mine", "我的账户", null, Arrays.asList(
-                    new BuiltIn("account", "我的账户", "/pages/account.html")
-            )),
+            new BuiltIn("account", "我的账户", "/pages/account.html"),
             new BuiltIn("innovate", "创新功能", null, Arrays.asList(
                     new BuiltIn("backtest", "策略回测", "/pages/backtest.html"),
                     new BuiltIn("watch", "盯盘", "/pages/watch.html"),

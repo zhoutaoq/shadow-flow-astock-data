@@ -1445,12 +1445,7 @@ const NAV_ITEMS = [
             {key: 'news', text: '实时资讯', href: '/pages/news.html'}
         ]
     },
-    {
-        // 组 key 用 mine 而不是 account：与子项 account 撞 key 会让扁平索引互相覆盖
-        key: 'mine', text: '我的账户', children: [
-            {key: 'account', text: '我的账户', href: '/pages/account.html', login: true}
-        ]
-    },
+    {key: 'account', text: '我的账户', href: '/pages/account.html', login: true},
     {
         // 创新功能：页面人人可看，写操作（保存配置 / 跑回测 / 策略增删改）由后端卡 VIP
         key: 'innovate', text: '创新功能', children: [
@@ -2305,7 +2300,7 @@ function scheduleLabelGridTables() {
 document.addEventListener('DOMContentLoaded', async function () {
     // 前端构建版本标记：升级静态资源时同步改这里和各页面的 ?v=，
     // 打开 DevTools Console 看这行即可确认浏览器加载的是不是最新前端
-    console.info('[影流数据] 前端版本 20261104a（v1.9.9）');
+    console.info('[影流数据] 前端版本 20261225f（v1.9.9）');
     // OAuth 回跳先收令牌（fragment 里的 #token=），再拉登录态才拉得到自己
     const oauthBack = handleAuthFragment();
     // 主题要在渲染导航之前落地，顶栏按钮才知道该显示太阳还是月亮

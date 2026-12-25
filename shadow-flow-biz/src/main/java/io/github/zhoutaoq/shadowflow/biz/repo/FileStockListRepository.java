@@ -29,9 +29,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -402,15 +404,17 @@ public class FileStockListRepository implements StockListRepository, Reloadable 
                 log.warn("[stock-list] 股票名录种子不是 JSON 数组，已忽略");
                 return new ArrayList<>();
             }
-            List<StockListItem> out = new ArrayList<>();
+            // 同代码按后者覆盖（与数据库 upsert 一致），避免种子里混入指数条目时落出重复行
+            Map<String, StockListItem> byCode = new LinkedHashMap<>();
             for (JsonNode n : root) {
                 String code = n.path("code").asText(null);
                 if (code == null || !AShareCodes.isTradable(code.trim())) {
                     continue;
                 }
-                out.add(new StockListItem(code.trim(), n.path("name").asText("").trim(), "stock"));
+                byCode.put(code.trim(),
+                        new StockListItem(code.trim(), n.path("name").asText("").trim(), "stock"));
             }
-            return out;
+            return new ArrayList<>(byCode.values());
         } catch (Exception e) {
             log.warn("[stock-list] 股票名录种子解析失败: {}", e.getMessage());
             return new ArrayList<>();
