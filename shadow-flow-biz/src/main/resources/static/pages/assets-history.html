@@ -28,46 +28,141 @@
         .h-sort .arr { font-size: var(--fs-11); }
         #chart { width: 100%; height: 380px; }
 
-        /* ==================== 收益日历（标准月历：周一开头，默认当前月） ==================== */
-        .cal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .cal-navgroup { display: flex; align-items: center; gap: 6px; }
-        .cal-select {
-            height: 32px; padding: 0 8px; border-radius: var(--r-ctl);
-            border: 1px solid var(--border); background: var(--bg-input); color: var(--text);
-            font-size: var(--fs-13); font-variant-numeric: tabular-nums;
+        /* ==================== 收益日历（按天 / 按月 / 按年） ==================== */
+        .cal-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .cal-tabs {
+            display: inline-flex; gap: 2px; padding: 3px;
+            background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px;
         }
-        .cal-nav { width: 30px; padding: 3px 0; }
-        .cal-today { margin-left: auto; }
-        .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+        .cal-tab {
+            border: 0; background: transparent; color: var(--text-dim);
+            padding: 6px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+            cursor: pointer; transition: all .15s ease;
+        }
+        .cal-tab:hover { color: var(--text); }
+        .cal-tab.active {
+            background: var(--primary); color: #fff;
+            box-shadow: 0 2px 8px rgba(59, 124, 255, .35);
+        }
+        .cal-ctrls { display: flex; align-items: center; gap: 6px; }
+        .cal-select {
+            height: 34px; padding: 0 10px; border-radius: var(--r-ctl);
+            border: 1px solid var(--border); background: var(--bg-input); color: var(--text);
+            font-size: var(--fs-13); font-variant-numeric: tabular-nums; cursor: pointer;
+        }
+        .cal-select:hover { border-color: var(--primary); }
+        .cal-nav { width: 32px; height: 34px; padding: 0; font-size: 18px; line-height: 1; }
+        .cal-today { height: 34px; }
+
+        /* 按天：标准 7 列月历 */
+        .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
         .cal-wd {
             text-align: center; font-size: 12px; font-weight: 600;
-            color: var(--text-dim); padding: 4px 0;
+            color: var(--text-dim); padding: 2px 0 4px; letter-spacing: .5px;
         }
         .cal-cell {
-            border: 1px solid var(--border); border-radius: var(--r-sm);
-            min-height: 88px; padding: 6px 8px;
-            display: flex; flex-direction: column; gap: 4px;
-            background: var(--bg-panel);
+            position: relative; min-height: 96px; padding: 8px 10px;
+            border: 1px solid var(--border-soft); border-radius: 10px;
+            background: var(--bg-input); display: flex; flex-direction: column; gap: 4px;
+            transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
         }
-        .cal-cell .d { font-size: 12px; color: var(--text-dim); line-height: 1.2; }
+        .cal-cell.has-data {
+            border-color: var(--border);
+            background: linear-gradient(180deg, rgba(59, 124, 255, .07), transparent 65%), var(--bg-input);
+        }
+        .cal-cell.has-data:hover { border-color: var(--primary); transform: translateY(-1px); }
+        .cal-cell .d { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-dim); }
+        .cal-cell .d .num { font-weight: 600; }
+        .cal-cell .today-tag {
+            font-size: 10px; line-height: 1; padding: 3px 6px; border-radius: 999px;
+            background: var(--primary); color: #fff;
+        }
         .cal-cell .v {
-            font-size: 15px; font-weight: 700; line-height: 1.3;
-            white-space: nowrap; font-variant-numeric: tabular-nums;
+            font-size: 17px; font-weight: 700; line-height: 1.25;
+            white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -.2px;
         }
         .cal-cell .mv {
             margin-top: auto; font-size: 11px; color: var(--text-dim);
-            white-space: nowrap; font-variant-numeric: tabular-nums;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
         }
-        .cal-cell.cal-none { background: transparent; border-color: var(--border-soft); }
-        .cal-cell.cal-none .d { opacity: .5; }
+        .cal-cell.cal-none { background: transparent; border-style: dashed; }
+        .cal-cell.cal-none .d { opacity: .42; }
         .cal-cell.cal-empty { border: none; background: transparent; }
-        .cal-cell.cal-today { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
-        .cal-cell.cal-today .d { color: var(--primary); font-weight: 700; }
-        .cal-sub { margin-top: 4px; font-size: 12px; color: var(--text-dim); }
+        .cal-cell.cal-today {
+            border-color: var(--primary); border-style: solid;
+            box-shadow: 0 0 0 1px var(--primary) inset, 0 0 14px rgba(59, 124, 255, .15);
+        }
+        .cal-cell.cal-today .d .num { color: var(--primary-light); font-weight: 700; }
+
+        /* 按月：4 列月份卡片 */
+        .cal-mgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+        .cal-mcard {
+            padding: 12px 14px; min-height: 106px;
+            border: 1px solid var(--border-soft); border-radius: 10px;
+            background: var(--bg-input); display: flex; flex-direction: column; gap: 6px;
+            transition: border-color .15s ease, transform .15s ease;
+        }
+        .cal-mcard.has-data {
+            border-color: var(--border); cursor: pointer;
+            background: linear-gradient(180deg, rgba(59, 124, 255, .06), transparent 70%), var(--bg-input);
+        }
+        .cal-mcard.has-data:hover { border-color: var(--primary); transform: translateY(-1px); }
+        .cal-mcard.cal-cur { border-color: var(--primary); }
+        .cal-mhead { display: flex; align-items: center; justify-content: space-between; }
+        .cal-mname { font-size: 13px; font-weight: 700; color: var(--text-strong); }
+        .cal-mdays {
+            font-size: 11px; color: var(--text-dim); padding: 2px 7px;
+            border-radius: 999px; background: var(--bg-head);
+        }
+        .cal-mval { font-size: 17px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+        .cal-mfoot { display: flex; justify-content: space-between; gap: 8px; margin-top: auto; font-size: 11px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+        .cal-mcard.cal-none { background: transparent; border-style: dashed; }
+        .cal-mcard.cal-none .cal-mname { color: var(--text-dim); }
+        .cal-mcard.cal-none .cal-mval { opacity: .4; }
+
+        /* 按年：年度卡片 */
+        .cal-ygrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+        .cal-ycard {
+            position: relative; padding: 14px 16px 14px 18px;
+            border: 1px solid var(--border); border-radius: 12px; cursor: pointer;
+            background: linear-gradient(180deg, rgba(59, 124, 255, .06), transparent 70%), var(--bg-input);
+            transition: border-color .15s ease, transform .15s ease;
+        }
+        .cal-ycard::before {
+            content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px;
+            border-radius: 2px; background: var(--primary); opacity: .75;
+        }
+        .cal-ycard:hover { border-color: var(--primary); transform: translateY(-1px); }
+        .cal-yhead { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+        .cal-yyear { font-size: 16px; font-weight: 700; color: var(--text-strong); }
+        .cal-ydays { font-size: 11px; color: var(--text-dim); }
+        .cal-yval { font-size: 22px; font-weight: 700; letter-spacing: -.3px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+        .cal-yfoot { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+        .cal-yfoot b { color: var(--text); font-weight: 600; }
+
+        /* 底部汇总指标条 */
+        .cal-summary { display: flex; gap: 8px; flex-wrap: wrap; }
+        .cal-stat {
+            flex: 1 1 150px; padding: 10px 14px;
+            border: 1px solid var(--border-soft); border-radius: 10px; background: var(--bg-head);
+        }
+        .cal-stat .k { font-size: 11px; color: var(--text-dim); margin-bottom: 3px; }
+        .cal-stat .v { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .cal-empty-tip { padding: 26px 12px; text-align: center; font-size: 12px; color: var(--text-dim); }
+
+        @media (max-width: 1100px) {
+            .cal-mgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        @media (max-width: 900px) {
+            .cal-ygrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
         @media (max-width: 760px) {
-            .cal-cell { min-height: 62px; padding: 4px 5px; }
+            .cal-mgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .cal-ygrid { grid-template-columns: 1fr; }
+            .cal-cell { min-height: 66px; padding: 5px 6px; }
             .cal-cell .v { font-size: 12px; }
             .cal-cell .mv { display: none; }
+            .cal-cell .today-tag { display: none; }
         }
     </style>
 </head>
@@ -113,17 +208,22 @@
                     <span class="wcard-note" id="calNote"></span>
                 </header>
                 <div class="wcard-bd">
-                    <div class="cal-head">
-                        <div class="cal-navgroup">
-                            <button type="button" class="btn-ghost btn-sm cal-nav" id="calPrev" aria-label="上个月">‹</button>
+                    <div class="cal-bar">
+                        <div class="cal-tabs" role="tablist" aria-label="收益日历视图">
+                            <button type="button" class="cal-tab active" data-view="day">按天</button>
+                            <button type="button" class="cal-tab" data-view="month">按月</button>
+                            <button type="button" class="cal-tab" data-view="year">按年</button>
+                        </div>
+                        <div class="cal-ctrls">
+                            <button type="button" class="btn-ghost btn-sm cal-nav" id="calPrev" aria-label="上一个">‹</button>
                             <select class="cal-select" id="calYear" aria-label="年份"></select>
                             <select class="cal-select" id="calMonth" aria-label="月份"></select>
-                            <button type="button" class="btn-ghost btn-sm cal-nav" id="calNext" aria-label="下个月">›</button>
+                            <button type="button" class="btn-ghost btn-sm cal-nav" id="calNext" aria-label="下一个">›</button>
+                            <button type="button" class="btn-ghost btn-sm cal-today" id="calToday">回到本月</button>
                         </div>
-                        <button type="button" class="btn-ghost btn-sm cal-today" id="calToday">回到本月</button>
                     </div>
                     <div id="calBox"></div>
-                    <div class="cal-sub" id="calSub"></div>
+                    <div class="cal-summary" id="calSub"></div>
                 </div>
             </section>
 
@@ -210,9 +310,10 @@
         renderChart();
     }
 
-    /* ==================== 收益日历（标准月历，默认当前月） ==================== */
+    /* ==================== 收益日历（按天 / 按月 / 按年） ==================== */
 
     const calNow = new Date();
+    let calView = 'day';                    // day / month / year
     let calYear = calNow.getFullYear();
     let calMonth = calNow.getMonth() + 1;   // 1 ~ 12
     /** 三个聚合表都从升序 rows 派生：变动 = 当日市值 − 前一条市值（首条没有前值记 —） */
@@ -246,7 +347,18 @@
     }
 
     function syncCalendarControls() {
+        document.querySelectorAll('.cal-tab').forEach(t => {
+            t.classList.toggle('active', t.dataset.view === calView);
+        });
+        const showYear = calView !== 'year';
+        const showMonth = calView === 'day';
         ensureYearOption(calYear);
+        document.getElementById('calYear').style.display = showYear ? '' : 'none';
+        document.getElementById('calMonth').style.display = showMonth ? '' : 'none';
+        document.getElementById('calPrev').style.display = showYear ? '' : 'none';
+        document.getElementById('calNext').style.display = showYear ? '' : 'none';
+        document.getElementById('calToday').style.display = showYear ? '' : 'none';
+        document.getElementById('calToday').textContent = calView === 'month' ? '回到今年' : '回到本月';
         document.getElementById('calYear').value = String(calYear);
         document.getElementById('calMonth').value = String(calMonth);
     }
@@ -274,14 +386,16 @@
             const mk = k.slice(0, 7);
             const yk = k.slice(0, 4);
             const hit = dayAgg[k];
-            const m = monthAgg[mk] = monthAgg[mk] || {diff: 0, days: 0, lastMv: 0, profit: 0};
-            const y = yearAgg[yk] = yearAgg[yk] || {diff: 0, days: 0, lastMv: 0, profit: 0};
+            const m = monthAgg[mk] = monthAgg[mk] || {diff: 0, days: 0, records: 0, lastMv: 0, profit: 0};
+            const y = yearAgg[yk] = yearAgg[yk] || {diff: 0, days: 0, records: 0, lastMv: 0, profit: 0};
             if (hit.diff != null) {
                 m.diff += hit.diff;
                 y.diff += hit.diff;
                 m.days++;
                 y.days++;
             }
+            m.records++;
+            y.records++;
             m.lastMv = hit.mv;
             m.profit = hit.profit;
             y.lastMv = hit.mv;
@@ -289,15 +403,29 @@
         }
     }
 
+    function statHtml(label, valueHtml) {
+        return '<div class="cal-stat"><div class="k">' + label + '</div><div class="v">' + valueHtml + '</div></div>';
+    }
+
     function renderCalendar() {
         aggregateCalendar();
         syncCalendarControls();
         document.getElementById('calNote').textContent =
             type === 'manual' ? '按保存记录的市值变动' : '按每日快照的市值变动';
+        if (calView === 'day') {
+            renderDayView();
+        } else if (calView === 'month') {
+            renderMonthView();
+        } else {
+            renderYearView();
+        }
+    }
 
+    /** 按天：当前选择月份的标准月历（周一开头） */
+    function renderDayView() {
         const y = calYear;
         const m = calMonth;
-        const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;   // 周一制前导空格
+        const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
         const days = new Date(y, m, 0).getDate();
         const todayKey = calNow.getFullYear() + '-' + pad2(calNow.getMonth() + 1) + '-' + pad2(calNow.getDate());
 
@@ -315,9 +443,11 @@
         for (let d = 1; d <= days; d++) {
             const key = y + '-' + pad2(m) + '-' + pad2(d);
             const hit = dayAgg[key];
-            const cls = 'cal-cell' + (hit ? '' : ' cal-none') + (key === todayKey ? ' cal-today' : '');
+            const isToday = key === todayKey;
+            const cls = 'cal-cell' + (hit ? ' has-data' : ' cal-none') + (isToday ? ' cal-today' : '');
+            const head = '<div class="d"><span class="num">' + d + '</span>' + (isToday ? '<span class="today-tag">今天</span>' : '') + '</div>';
             if (!hit) {
-                html += '<div class="' + cls + '"><div class="d">' + d + '</div></div>';
+                html += '<div class="' + cls + '">' + head + '</div>';
                 continue;
             }
             if (hit.diff != null) {
@@ -327,35 +457,118 @@
             lastMv = hit.mv;
             lastProfit = hit.profit;
             html += '<div class="' + cls + '" title="当日市值 ' + fmt(hit.mv) + ' 元 · 累计盈亏 ' + fmt(hit.profit) + ' 元">'
-                + '<div class="d">' + d + ' 日</div>'
+                + head
                 + '<div class="v">' + (hit.diff == null ? '<span class="h-flat">—</span>' : paint(hit.diff)) + '</div>'
                 + '<div class="mv">市值 ' + fmt(hit.mv) + '</div>'
                 + '</div>';
         }
         html += '</div>';
         document.getElementById('calBox').innerHTML = html;
-        document.getElementById('calSub').innerHTML =
-            '本月变动合计：' + (has ? paint(sum) + ' 元（' + has + ' 天有变动）' : '—')
-            + (lastMv == null ? '' : ' · 月内最新市值 ' + fmt(lastMv) + ' 元 · 盈亏 ' + paint(lastProfit) + ' 元');
+        const stats = [
+            statHtml('本月变动合计', has ? paint(sum) + ' 元' : '<span class="h-flat">—</span>'),
+            statHtml('有变动天数', has + ' 天')
+        ];
+        if (lastMv != null) {
+            stats.push(statHtml('月内最新市值', fmt(lastMv) + ' 元'));
+            stats.push(statHtml('月内盈亏', paint(lastProfit) + ' 元'));
+        }
+        document.getElementById('calSub').innerHTML = stats.join('');
     }
 
-    function shiftMonth(dir) {
-        let y = calYear;
-        let m = calMonth + dir;
-        if (m > 12) {
-            m = 1;
-            y++;
-        } else if (m < 1) {
-            m = 12;
-            y--;
+    /** 按月：所选年份 12 个月卡片，点击有数据的月份可下钻到按天视图 */
+    function renderMonthView() {
+        let html = '<div class="cal-mgrid">';
+        let sum = 0;
+        let monthCount = 0;
+        for (let m = 1; m <= 12; m++) {
+            const key = calYear + '-' + pad2(m);
+            const hit = monthAgg[key];
+            const isCur = calYear === calNow.getFullYear() && m === calNow.getMonth() + 1;
+            const cls = 'cal-mcard' + (hit ? ' has-data' : ' cal-none') + (isCur ? ' cal-cur' : '');
+            if (!hit) {
+                html += '<div class="' + cls + '"><div class="cal-mhead"><span class="cal-mname">' + m + ' 月</span>'
+                    + '<span class="cal-mdays">无记录</span></div><div class="cal-mval h-flat">—</div></div>';
+                continue;
+            }
+            sum += hit.diff;
+            monthCount++;
+            html += '<div class="' + cls + '" data-m="' + m + '" role="button" title="查看 ' + calYear + ' 年 ' + m + ' 月每日明细">'
+                + '<div class="cal-mhead"><span class="cal-mname">' + m + ' 月</span>'
+                + '<span class="cal-mdays">' + hit.records + ' 天记录</span></div>'
+                + '<div class="cal-mval">' + (hit.days ? paint(hit.diff) + ' 元' : '<span class="h-flat">—</span>') + '</div>'
+                + '<div class="cal-mfoot"><span>月末市值 ' + fmt(hit.lastMv) + '</span><span>盈亏 ' + paint(hit.profit) + '</span></div>'
+                + '</div>';
         }
-        calYear = y;
-        calMonth = m;
+        html += '</div>';
+        document.getElementById('calBox').innerHTML = html;
+        const yHit = yearAgg[String(calYear)];
+        const stats = [
+            statHtml('全年变动合计', monthCount ? paint(sum) + ' 元' : '<span class="h-flat">—</span>'),
+            statHtml('有记录月份', monthCount + ' 个月')
+        ];
+        if (yHit) {
+            stats.push(statHtml('年末市值', fmt(yHit.lastMv) + ' 元'));
+            stats.push(statHtml('年末盈亏', paint(yHit.profit) + ' 元'));
+        }
+        document.getElementById('calSub').innerHTML = stats.join('');
+    }
+
+    /** 按年：所有有记录年份的年度卡片，点击可下钻到按月视图 */
+    function renderYearView() {
+        const years = Object.keys(yearAgg).sort().reverse();
+        if (!years.length) {
+            document.getElementById('calBox').innerHTML = '<div class="cal-empty-tip">还没有年度记录</div>';
+            document.getElementById('calSub').innerHTML = '';
+            return;
+        }
+        let html = '<div class="cal-ygrid">';
+        let totalDiff = 0;
+        for (const y of years) {
+            const hit = yearAgg[y];
+            totalDiff += hit.diff;
+            html += '<div class="cal-ycard" data-y="' + y + '" role="button" title="查看 ' + y + ' 年各月明细">'
+                + '<div class="cal-yhead"><span class="cal-yyear">' + y + ' 年</span><span class="cal-ydays">' + hit.records + ' 天记录</span></div>'
+                + '<div class="cal-yval">' + (hit.days ? paint(hit.diff) + ' 元' : '<span class="h-flat">—</span>') + '</div>'
+                + '<div class="cal-yfoot"><span>年末市值 <b>' + fmt(hit.lastMv) + '</b></span>'
+                + '<span>盈亏 <b>' + paint(hit.profit) + '</b></span></div>'
+                + '</div>';
+        }
+        html += '</div>';
+        document.getElementById('calBox').innerHTML = html;
+        document.getElementById('calSub').innerHTML = [
+            statHtml('有记录年份', years.length + ' 年'),
+            statHtml('累计变动合计', paint(totalDiff) + ' 元'),
+            statHtml('最新年末市值', fmt(yearAgg[years[0]].lastMv) + ' 元')
+        ].join('');
+    }
+
+    function shiftCursor(dir) {
+        if (calView === 'day') {
+            let y = calYear;
+            let m = calMonth + dir;
+            if (m > 12) {
+                m = 1;
+                y++;
+            } else if (m < 1) {
+                m = 12;
+                y--;
+            }
+            calYear = y;
+            calMonth = m;
+        } else if (calView === 'month') {
+            calYear += dir;
+        }
         renderCalendar();
     }
 
-    document.getElementById('calPrev').addEventListener('click', () => shiftMonth(-1));
-    document.getElementById('calNext').addEventListener('click', () => shiftMonth(1));
+    document.querySelectorAll('.cal-tab').forEach(t => {
+        t.addEventListener('click', () => {
+            calView = t.dataset.view;
+            renderCalendar();
+        });
+    });
+    document.getElementById('calPrev').addEventListener('click', () => shiftCursor(-1));
+    document.getElementById('calNext').addEventListener('click', () => shiftCursor(1));
     document.getElementById('calYear').addEventListener('change', e => {
         calYear = Number(e.target.value);
         renderCalendar();
@@ -367,8 +580,25 @@
     document.getElementById('calToday').addEventListener('click', () => {
         const now = new Date();
         calYear = now.getFullYear();
-        calMonth = now.getMonth() + 1;
+        if (calView === 'day') {
+            calMonth = now.getMonth() + 1;
+        }
         renderCalendar();
+    });
+    document.getElementById('calBox').addEventListener('click', e => {
+        const mc = e.target.closest('.cal-mcard.has-data');
+        if (mc && calView === 'month') {
+            calMonth = Number(mc.dataset.m);
+            calView = 'day';
+            renderCalendar();
+            return;
+        }
+        const yc = e.target.closest('.cal-ycard');
+        if (yc && calView === 'year') {
+            calYear = Number(yc.dataset.y);
+            calView = 'month';
+            renderCalendar();
+        }
     });
 
     function renderTable() {
