@@ -25,6 +25,9 @@ public class AssetSettings {
     /** 手工资产项 */
     private List<AssetItem> items = new ArrayList<>();
 
+    /** 内置权益行是否加入资产占比饼图 */
+    private Boolean equityInPie = Boolean.TRUE;
+
     /** 手工项每日市值快照，按日期升序，超期裁剪 */
     private List<DaySnapshot> snapshots = new ArrayList<>();
 
@@ -46,6 +49,14 @@ public class AssetSettings {
 
     public void setItems(List<AssetItem> items) {
         this.items = items == null ? new ArrayList<>() : items;
+    }
+
+    public Boolean getEquityInPie() {
+        return equityInPie;
+    }
+
+    public void setEquityInPie(Boolean equityInPie) {
+        this.equityInPie = equityInPie == null ? Boolean.TRUE : equityInPie;
     }
 
     public List<DaySnapshot> getSnapshots() {
@@ -96,14 +107,29 @@ public class AssetSettings {
         private BigDecimal initial = BigDecimal.ZERO;
         /** 当前市值（元） */
         private BigDecimal marketValue = BigDecimal.ZERO;
+        /** 是否加入资产占比饼图（旧配置没有该字段时默认加入） */
+        private Boolean includeInPie = Boolean.TRUE;
 
         public AssetItem() {
         }
 
         public AssetItem(String name, BigDecimal initial, BigDecimal marketValue) {
+            this(name, initial, marketValue, Boolean.TRUE);
+        }
+
+        public AssetItem(String name, BigDecimal initial, BigDecimal marketValue, Boolean includeInPie) {
             this.name = name;
             this.initial = initial;
             this.marketValue = marketValue;
+            this.includeInPie = includeInPie == null ? Boolean.TRUE : includeInPie;
+        }
+
+        public Boolean getIncludeInPie() {
+            return includeInPie;
+        }
+
+        public void setIncludeInPie(Boolean includeInPie) {
+            this.includeInPie = includeInPie == null ? Boolean.TRUE : includeInPie;
         }
 
         public String getName() {
@@ -299,16 +325,32 @@ public class AssetSettings {
         private BigDecimal currentLimit = BigDecimal.ZERO;
         /** 一般负债金额（元） */
         private BigDecimal amount = BigDecimal.ZERO;
+        /** 是否加入负债占比饼图（旧配置没有该字段时默认加入） */
+        private Boolean includeInPie = Boolean.TRUE;
 
         public LiabilityItem() {
         }
 
         public LiabilityItem(String name, String type, BigDecimal initialLimit, BigDecimal currentLimit, BigDecimal amount) {
+            this(name, type, initialLimit, currentLimit, amount, Boolean.TRUE);
+        }
+
+        public LiabilityItem(String name, String type, BigDecimal initialLimit, BigDecimal currentLimit,
+                             BigDecimal amount, Boolean includeInPie) {
             this.name = name;
             this.type = type;
             this.initialLimit = initialLimit;
             this.currentLimit = currentLimit;
             this.amount = amount;
+            this.includeInPie = includeInPie == null ? Boolean.TRUE : includeInPie;
+        }
+
+        public Boolean getIncludeInPie() {
+            return includeInPie;
+        }
+
+        public void setIncludeInPie(Boolean includeInPie) {
+            this.includeInPie = includeInPie == null ? Boolean.TRUE : includeInPie;
         }
 
         public String getName() {

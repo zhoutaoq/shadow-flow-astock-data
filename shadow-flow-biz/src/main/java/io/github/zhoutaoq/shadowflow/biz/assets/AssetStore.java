@@ -72,10 +72,14 @@ public class AssetStore {
      *
      * @return 校验并规范化后的最新配置
      */
-    public synchronized AssetSettings updateItems(long userId, List<AssetSettings.AssetItem> incoming) {
+    public synchronized AssetSettings updateItems(long userId, List<AssetSettings.AssetItem> incoming,
+                                                  Boolean equityInPie) {
         AssetSettings s = get(userId);
         List<AssetSettings.AssetItem> normalized = normalizeItems(incoming);
         s.setItems(normalized);
+        if (equityInPie != null) {
+            s.setEquityInPie(equityInPie);
+        }
         recordChanges(s, normalized);
         persist(userId, s);
         log.info("[assets] 用户 {} 的资产项已更新：{} 项", userId, s.getItems().size());
@@ -284,7 +288,8 @@ public class AssetStore {
             if (name.length() > MAX_NAME_LEN) {
                 name = name.substring(0, MAX_NAME_LEN);
             }
-            out.add(new AssetSettings.AssetItem(name, clampAmount(r.getInitial()), clampAmount(r.getMarketValue())));
+            out.add(new AssetSettings.AssetItem(name, clampAmount(r.getInitial()), clampAmount(r.getMarketValue()),
+                    r.getIncludeInPie()));
             if (out.size() >= MAX_ITEMS) {
                 log.warn("[assets] 资产项超过 {} 个，多余的已忽略", MAX_ITEMS);
                 break;
@@ -311,10 +316,11 @@ public class AssetStore {
             String type = "credit".equals(r.getType()) ? "credit" : "general";
             if ("credit".equals(type)) {
                 out.add(new AssetSettings.LiabilityItem(name, type,
-                        clampAmount(r.getInitialLimit()), clampAmount(r.getCurrentLimit()), BigDecimal.ZERO));
+                        clampAmount(r.getInitialLimit()), clampAmount(r.getCurrentLimit()), BigDecimal.ZERO,
+                        r.getIncludeInPie()));
             } else {
                 out.add(new AssetSettings.LiabilityItem(name, type,
-                        BigDecimal.ZERO, BigDecimal.ZERO, clampAmount(r.getAmount())));
+                        BigDecimal.ZERO, BigDecimal.ZERO, clampAmount(r.getAmount()), r.getIncludeInPie()));
             }
             if (out.size() >= MAX_ITEMS) {
                 log.warn("[assets] 负债项超过 {} 个，多余的已忽略", MAX_ITEMS);
@@ -335,9 +341,10 @@ public class AssetStore {
         AssetSettings copy = new AssetSettings();
         List<AssetSettings.AssetItem> items = new ArrayList<>(s.getItems().size());
         for (AssetSettings.AssetItem r : s.getItems()) {
-            items.add(new AssetSettings.AssetItem(r.getName(), r.getInitial(), r.getMarketValue()));
+            items.add(new AssetSettings.AssetItem(r.getName(), r.getInitial(), r.getMarketValue(), r.getIncludeInPie()));
         }
         copy.setItems(items);
+        copy.setEquityInPie(s.getEquityInPie());
         List<AssetSettings.DaySnapshot> snaps = new ArrayList<>(s.getSnapshots().size());
         for (AssetSettings.DaySnapshot snap : s.getSnapshots()) {
             snaps.add(new AssetSettings.DaySnapshot(snap.getDate(), new LinkedHashMap<>(snap.getValues())));
@@ -357,7 +364,7 @@ public class AssetStore {
         List<AssetSettings.LiabilityItem> liabilities = new ArrayList<>(s.getLiabilities().size());
         for (AssetSettings.LiabilityItem r : s.getLiabilities()) {
             liabilities.add(new AssetSettings.LiabilityItem(r.getName(), r.getType(),
-                    r.getInitialLimit(), r.getCurrentLimit(), r.getAmount()));
+                    r.getInitialLimit(), r.getCurrentLimit(), r.getAmount(), r.getIncludeInPie()));
         }
         copy.setLiabilities(liabilities);
         return copy;

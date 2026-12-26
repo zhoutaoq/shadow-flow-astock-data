@@ -68,20 +68,24 @@ public class AssetController {
         }
 
         List<Map<String, Object>> rows = new ArrayList<>();
-        rows.add(row(EQUITY_NAME, "equity",
+        Map<String, Object> equityRow = row(EQUITY_NAME, "equity",
                 nz(equity.getInitValue()), nz(equity.getTotalValue()),
                 nz(equity.getTotalProfit()), equity.getTotalProfitPercent(),
                 equity.isDayStarted() ? nz(equity.getDayProfit()) : BigDecimal.ZERO,
-                weight(nz(equity.getTotalValue()), totalMv)));
+                weight(nz(equity.getTotalValue()), totalMv));
+        equityRow.put("includeInPie", cfg.getEquityInPie() == null ? Boolean.TRUE : cfg.getEquityInPie());
+        rows.add(equityRow);
         Map<String, BigDecimal> todayValues = new LinkedHashMap<>();
         for (AssetSettings.AssetItem r : cfg.getItems()) {
             BigDecimal mv = nz(r.getMarketValue());
             todayValues.put(r.getName(), mv);
             BigDecimal prevV = prev == null ? null : prev.get(r.getName());
             BigDecimal daily = prevV == null ? null : mv.subtract(prevV);
-            rows.add(row(r.getName(), "manual", nz(r.getInitial()), mv,
+            Map<String, Object> manualRow = row(r.getName(), "manual", nz(r.getInitial()), mv,
                     mv.subtract(nz(r.getInitial())), percentOf(mv.subtract(nz(r.getInitial())), r.getInitial()),
-                    daily, weight(mv, totalMv)));
+                    daily, weight(mv, totalMv));
+            manualRow.put("includeInPie", r.getIncludeInPie() == null ? Boolean.TRUE : r.getIncludeInPie());
+            rows.add(manualRow);
         }
         // 每日盈亏的昨日基准取完再落当日快照：同一天的多次刷新只覆盖同一条。
         // 权益行同样按天落（需求：盈亏每日记录落文件，明细页按天看的就是这份记录）
@@ -122,6 +126,7 @@ public class AssetController {
             m.put("amount", nz(l.getAmount()));
             m.put("debt", debt);
             m.put("weight", weight(debt, totalDebt));
+            m.put("includeInPie", l.getIncludeInPie() == null ? Boolean.TRUE : l.getIncludeInPie());
             liabilityRows.add(m);
         }
         Map<String, Object> liabilityTotal = new LinkedHashMap<>();
@@ -145,6 +150,7 @@ public class AssetController {
         data.put("liabilities", liabilityRows);
         data.put("liabilityTotal", liabilityTotal);
         data.put("summary", summary);
+        data.put("equityInPie", cfg.getEquityInPie() == null ? Boolean.TRUE : cfg.getEquityInPie());
         data.put("dayStarted", equity.isDayStarted());
         return ApiResponse.ok(data);
     }
@@ -163,10 +169,12 @@ public class AssetController {
                 Map<?, ?> m = (Map<?, ?>) o;
                 items.add(new AssetSettings.AssetItem(
                         m.get("name") == null ? null : String.valueOf(m.get("name")),
-                        decimal(m.get("initial")), decimal(m.get("marketValue"))));
+                        decimal(m.get("initial")), decimal(m.get("marketValue")),
+                        bool(m.get("includeInPie"))));
             }
         }
-        store.updateItems(userId, items);
+        Boolean equityInPie = body == null ? null : bool(body.get("equityInPie"));
+        store.updateItems(userId, items, equityInPie);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", store.snapshot(userId).getItems());
         return ApiResponse.ok(data, "已保存并生效");
@@ -187,7 +195,8 @@ public class AssetController {
                 items.add(new AssetSettings.LiabilityItem(
                         m.get("name") == null ? null : String.valueOf(m.get("name")),
                         m.get("type") == null ? null : String.valueOf(m.get("type")),
-                        decimal(m.get("initialLimit")), decimal(m.get("currentLimit")), decimal(m.get("amount"))));
+                        decimal(m.get("initialLimit")), decimal(m.get("currentLimit")), decimal(m.get("amount")),
+                        bool(m.get("includeInPie"))));
             }
         }
         store.updateLiabilities(userId, items);
@@ -286,6 +295,23 @@ public class AssetController {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static Boolean bool(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Boolean) {
+            return (Boolean) v;
+        }
+        String s = String.valueOf(v).trim();
+        if ("false".equalsIgnoreCase(s) || "0".equals(s)) {
+            return Boolean.FALSE;
+        }
+        if ("true".equalsIgnoreCase(s) || "1".equals(s)) {
+            return Boolean.TRUE;
+        }
+        return null;
     }
 
     private static BigDecimal decimal(Object v) {

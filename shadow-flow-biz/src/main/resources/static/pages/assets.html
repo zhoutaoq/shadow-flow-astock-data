@@ -105,6 +105,8 @@
             background: var(--bg-input); color: var(--text);
         }
         .m-hint { font-size: var(--fs-12); color: var(--text-dim); margin: -4px 0 12px; }
+        .pie-chk { width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary); vertical-align: middle; }
+        .m-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--text); cursor: pointer; margin: 10px 0 14px; }
     </style>
 </head>
 <body>
@@ -168,6 +170,7 @@
                         <th class="a-num">收益率</th>
                         <th class="a-num">每日盈亏</th>
                         <th class="a-num">占比</th>
+                        <th style="text-align:center;width:76px">加入饼图</th>
                         <th class="a-ops">操作</th>
                     </tr>
                     </thead>
@@ -217,6 +220,7 @@
                         <th class="a-num">当前额度（元）</th>
                         <th class="a-num">负债金额（元）</th>
                         <th class="a-num">占比</th>
+                        <th style="text-align:center;width:76px">加入饼图</th>
                         <th class="a-ops">操作</th>
                     </tr>
                     </thead>
@@ -276,6 +280,9 @@
                 + '<td class="a-num">' + (it.profitRate == null ? '—' : paint(it.profitRate, pctText(it.profitRate))) + '</td>'
                 + '<td class="a-num">' + (it.dailyProfit == null ? '—' : paint(it.dailyProfit)) + '</td>'
                 + '<td class="a-num">' + (it.weight == null ? '—' : pctText(it.weight)) + '</td>'
+                + '<td style="text-align:center"><input type="checkbox" class="pie-chk" data-act="togglePie"'
+                + ' data-type="' + it.type + '" data-name="' + esc(it.name) + '"'
+                + (it.includeInPie !== false ? ' checked' : '') + ' title="勾选后加入资产占比饼图"></td>'
                 + '<td class="a-ops">'
                 + '<button class="btn-sm btn-ghost" data-act="history" ' + act + '>明细</button>'
                 + (equity ? '' :
@@ -294,6 +301,7 @@
             + '<td class="a-num">' + (t.profitRate == null ? '—' : paint(t.profitRate, pctText(t.profitRate))) + '</td>'
             + '<td class="a-num">' + (t.dailyProfit == null ? '—' : paint(t.dailyProfit)) + '</td>'
             + '<td class="a-num">100.00%</td>'
+            + '<td style="text-align:center"><span class="a-note">—</span></td>'
             + '<td class="a-ops"><button class="btn-sm btn-ghost" data-act="history" data-type="total" data-name="">明细</button></td>'
             + '</tr>');
         tbody.innerHTML = rows.join('');
@@ -360,11 +368,11 @@
         const el = document.getElementById('pie');
         const wrap = document.getElementById('pieWrap');
         const raw = (data.items || [])
-            .filter(i => Number(i.marketValue) > 0)
+            .filter(i => i.includeInPie !== false && Number(i.marketValue) > 0)
             .map(i => ({name: i.name, value: Number(i.marketValue)}));
         if (!raw.length) {
             wrap.style.display = 'none';
-            document.getElementById('pieNote').textContent = '还没有市值大于 0 的资产项';
+            document.getElementById('pieNote').textContent = '还没有加入饼图且市值大于 0 的资产项';
             if (pieChart) {
                 pieChart.clear();
             }
@@ -373,7 +381,7 @@
         wrap.style.display = '';
         const total = raw.reduce((s, i) => s + i.value, 0);
         document.getElementById('pieNote').textContent =
-            '按当前市值合计 ' + fmt(data.total ? data.total.marketValue : total) + ' 元';
+            '按加入饼图的市值合计 ' + fmt(total) + ' 元';
         const items = pieItems(raw, ASSET_COLORS);
         renderPieLegend('pieLegend', items, total);
         pieChart = pieChart || echarts.init(el);
@@ -387,11 +395,11 @@
         const el = document.getElementById('liabPie');
         const wrap = document.getElementById('liabPieWrap');
         const raw = (data.liabilities || [])
-            .filter(i => Number(i.debt) > 0)
+            .filter(i => i.includeInPie !== false && Number(i.debt) > 0)
             .map(i => ({name: i.name, value: Number(i.debt)}));
         if (!raw.length) {
             wrap.style.display = 'none';
-            document.getElementById('liabPieNote').textContent = '还没有负债金额大于 0 的负债项';
+            document.getElementById('liabPieNote').textContent = '还没有加入饼图且负债金额大于 0 的负债项';
             if (liabPieChart) {
                 liabPieChart.clear();
             }
@@ -399,8 +407,7 @@
         }
         wrap.style.display = '';
         const total = raw.reduce((s, i) => s + i.value, 0);
-        const lt = data.liabilityTotal || {};
-        document.getElementById('liabPieNote').textContent = '按负债金额合计 ' + fmt(lt.debt != null ? lt.debt : total) + ' 元';
+        document.getElementById('liabPieNote').textContent = '按加入饼图的负债合计 ' + fmt(total) + ' 元';
         const items = pieItems(raw, DEBT_COLORS);
         renderPieLegend('liabPieLegend', items, total);
         liabPieChart = liabPieChart || echarts.init(el);
@@ -425,6 +432,9 @@
                 + '<td class="a-num">' + (credit ? paint(it.currentLimit) : '—') + '</td>'
                 + '<td class="a-num">' + paint(it.debt) + '</td>'
                 + '<td class="a-num">' + (it.weight == null ? '—' : pctText(it.weight)) + '</td>'
+                + '<td style="text-align:center"><input type="checkbox" class="pie-chk" data-act="togglePie"'
+                + ' data-name="' + esc(it.name) + '"'
+                + (it.includeInPie !== false ? ' checked' : '') + ' title="勾选后加入负债占比饼图"></td>'
                 + '<td class="a-ops">'
                 + '<button class="btn-sm btn-ghost" data-act="edit" ' + act + '>编辑</button>'
                 + '<button class="btn-sm btn-ghost" data-act="del" ' + act + '>删除</button>'
@@ -437,9 +447,10 @@
                 + '<td class="a-num">—</td><td class="a-num">—</td>'
                 + '<td class="a-num">' + paint(lt.debt) + '</td>'
                 + '<td class="a-num">' + (lt.weight == null ? '—' : pctText(lt.weight)) + '</td>'
+                + '<td style="text-align:center"><span class="a-note">—</span></td>'
                 + '<td class="a-ops"></td></tr>');
         } else {
-            rows.push('<tr><td colspan="7" class="a-empty">还没有负债项：点右上角「添加负债项」登记信用卡或一般负债</td></tr>');
+            rows.push('<tr><td colspan="8" class="a-empty">还没有负债项：点右上角「添加负债项」登记信用卡或一般负债</td></tr>');
         }
         document.getElementById('liabBody').innerHTML = rows.join('');
         document.getElementById('liabNote').textContent = list.length ? '共 ' + list.length + ' 项' : '';
@@ -519,6 +530,10 @@
         }
         const type = el.dataset.type;
         const name = el.dataset.name;
+        if (el.dataset.act === 'togglePie') {
+            togglePieItem(el);
+            return;
+        }
         if (el.dataset.act === 'history') {
             openHistory(type, name);
         } else if (el.dataset.act === 'editor') {
@@ -528,12 +543,30 @@
         }
     });
 
+    /** 勾选/取消资产项是否加入资产占比饼图（权益行与手工行共用同一保存接口） */
+    async function togglePieItem(el) {
+        const checked = el.checked;
+        const targetType = el.dataset.type;
+        const targetName = el.dataset.name;
+        const items = manualItems().map(i => i.name === targetName
+            ? {name: i.name, initial: i.initial, marketValue: i.marketValue, includeInPie: checked} : i);
+        const equityInPie = targetType === 'equity' ? checked : (data.equityInPie !== false);
+        const r = await put('/api/assets/items', {items: items, equityInPie: equityInPie});
+        if (!r || !r.success) {
+            el.checked = !checked;
+            return;
+        }
+        toast((checked ? '已加入饼图：' : '已从饼图移除：') + targetName, 'ok');
+        await reload();
+    }
+
     /* ==================== 编辑弹窗（新增 / 修改手工项） ==================== */
 
     /** 当前手工项的可提交形态（权益行不参与） */
     function manualItems() {
         return (data.items || []).filter(i => i.type === 'manual')
-            .map(i => ({name: i.name, initial: i.initial, marketValue: i.marketValue}));
+            .map(i => ({name: i.name, initial: i.initial, marketValue: i.marketValue,
+                includeInPie: i.includeInPie !== false}));
     }
 
     function openEditor(oldName) {
@@ -551,6 +584,7 @@
                 + '<input type="number" id="edInitial" min="0" step="0.01" inputmode="decimal"></div>'
                 + '<div class="m-field"><label for="edMv">当前市值（元）</label>'
                 + '<input type="number" id="edMv" min="0" step="0.01" inputmode="decimal"></div>'
+                + '<label class="m-check"><input type="checkbox" id="edPie" checked> 加入资产占比饼图</label>'
                 + '<div class="modal-actions">'
                 + '<button class="btn-ghost" onclick="closeEditor()">取消</button>'
                 + '<button id="edSave">保存</button>'
@@ -569,6 +603,7 @@
         document.getElementById('edName').value = editing ? editing.name : '';
         document.getElementById('edInitial').value = editing ? editing.initial : 0;
         document.getElementById('edMv').value = editing ? editing.marketValue : 0;
+        document.getElementById('edPie').checked = editing ? editing.includeInPie !== false : true;
         mask.classList.add('show');
         setTimeout(() => document.getElementById('edName').focus(), 60);
     }
@@ -593,6 +628,7 @@
         }
         const initial = parseFloat(document.getElementById('edInitial').value) || 0;
         const marketValue = parseFloat(document.getElementById('edMv').value) || 0;
+        const includeInPie = document.getElementById('edPie').checked;
         const original = mask.dataset.editing || null;
         const items = manualItems();
         if (items.some(i => i.name === name && i.name !== original)) {
@@ -604,14 +640,15 @@
                 hit.name = name;
                 hit.initial = initial;
                 hit.marketValue = marketValue;
+                hit.includeInPie = includeInPie;
             }
         } else {
-            items.push({name: name, initial: initial, marketValue: marketValue});
+            items.push({name: name, initial: initial, marketValue: marketValue, includeInPie: includeInPie});
         }
         saving = true;
         let r;
         try {
-            r = await put('/api/assets/items', {items: items});
+            r = await put('/api/assets/items', {items: items, equityInPie: data.equityInPie !== false});
         } finally {
             saving = false;
         }
@@ -644,7 +681,8 @@
             type: i.type,
             initialLimit: i.initialLimit,
             currentLimit: i.currentLimit,
-            amount: i.amount
+            amount: i.amount,
+            includeInPie: i.includeInPie !== false
         }));
     }
 
@@ -688,6 +726,7 @@
                 + '<div class="m-field"><label for="liabAmount">负债金额（元）</label>'
                 + '<input type="number" id="liabAmount" min="0" step="0.01" inputmode="decimal"></div>'
                 + '</div>'
+                + '<label class="m-check"><input type="checkbox" id="liabPieChk" checked> 加入负债占比饼图</label>'
                 + '<div class="modal-actions">'
                 + '<button class="btn-ghost" onclick="closeLiabEditor()">取消</button>'
                 + '<button id="liabSave">保存</button>'
@@ -710,6 +749,7 @@
         document.getElementById('liabInitial').value = editing ? editing.initialLimit : 0;
         document.getElementById('liabCurrent').value = editing ? editing.currentLimit : 0;
         document.getElementById('liabAmount').value = editing ? editing.amount : 0;
+        document.getElementById('liabPieChk').checked = editing ? editing.includeInPie !== false : true;
         syncLiabType();
         mask.classList.add('show');
         setTimeout(() => document.getElementById('liabName').focus(), 60);
@@ -744,7 +784,8 @@
             type: type,
             initialLimit: 0,
             currentLimit: 0,
-            amount: 0
+            amount: 0,
+            includeInPie: document.getElementById('liabPieChk').checked
         };
         if (type === 'credit') {
             item.initialLimit = parseFloat(document.getElementById('liabInitial').value) || 0;
@@ -790,12 +831,29 @@
         await reload();
     }
 
+    /** 勾选/取消负债项是否加入负债占比饼图 */
+    async function toggleLiabPie(el) {
+        const checked = el.checked;
+        const targetName = el.dataset.name;
+        const list = liabilityPayload().map(i => i.name === targetName
+            ? Object.assign({}, i, {includeInPie: checked}) : i);
+        const r = await put('/api/assets/liabilities', {liabilities: list});
+        if (!r || !r.success) {
+            el.checked = !checked;
+            return;
+        }
+        toast((checked ? '已加入饼图：' : '已从饼图移除：') + targetName, 'ok');
+        await reload();
+    }
+
     document.getElementById('liabBody').addEventListener('click', e => {
         const el = e.target.closest('[data-act]');
         if (!el) {
             return;
         }
-        if (el.dataset.act === 'edit') {
+        if (el.dataset.act === 'togglePie') {
+            toggleLiabPie(el);
+        } else if (el.dataset.act === 'edit') {
             openLiabEditor(el.dataset.name);
         } else if (el.dataset.act === 'del') {
             removeLiability(el.dataset.name);
