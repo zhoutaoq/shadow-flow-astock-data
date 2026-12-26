@@ -227,15 +227,23 @@ public class AssetSettings {
         private BigDecimal totalValue = BigDecimal.ZERO;
         /** 当日合计总盈亏 */
         private BigDecimal profit = BigDecimal.ZERO;
+        /** 当日合计负债（旧快照没有该字段时按 0 计） */
+        private BigDecimal liabilities = BigDecimal.ZERO;
 
         public TotalSnapshot() {
         }
 
         public TotalSnapshot(String date, BigDecimal initial, BigDecimal totalValue, BigDecimal profit) {
+            this(date, initial, totalValue, profit, BigDecimal.ZERO);
+        }
+
+        public TotalSnapshot(String date, BigDecimal initial, BigDecimal totalValue, BigDecimal profit,
+                             BigDecimal liabilities) {
             this.date = date;
             this.initial = initial;
             this.totalValue = totalValue;
             this.profit = profit;
+            this.liabilities = liabilities;
         }
 
         public String getDate() {
@@ -268,6 +276,14 @@ public class AssetSettings {
 
         public void setProfit(BigDecimal profit) {
             this.profit = profit;
+        }
+
+        public BigDecimal getLiabilities() {
+            return liabilities;
+        }
+
+        public void setLiabilities(BigDecimal liabilities) {
+            this.liabilities = liabilities;
         }
     }
 

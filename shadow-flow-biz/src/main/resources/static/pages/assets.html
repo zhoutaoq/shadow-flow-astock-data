@@ -46,8 +46,56 @@
             font-size: var(--fs-11); background: var(--bg-input); color: var(--text-dim);
         }
         .a-badge-credit { background: rgba(245, 158, 11, .14); color: #d97706; }
-        /* 页头摘要徽标里的数字同步加大加粗 */
-        .wsum .wchip { font-weight: 700; font-size: 15px; height: auto; padding: 3px 12px; }
+        /* 页头摘要：四项金额 + 两项收益率，分色卡片展示 */
+        .whead { align-items: flex-start; }
+        .whead-l { flex: 1 1 640px; min-width: 0; }
+        #wsum {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+            gap: 8px; margin-top: 12px; width: 100%;
+        }
+        .sum-card {
+            --c: var(--text); --bg: var(--bg-input); --bd: var(--border-soft);
+            padding: 9px 12px; border-radius: 10px;
+            border: 1px solid var(--bd); border-left: 3px solid var(--c);
+            background: linear-gradient(135deg, var(--bg), transparent 85%), var(--bg-input);
+            min-width: 0;
+        }
+        .sum-card .k {
+            display: flex; align-items: center; justify-content: space-between; gap: 6px;
+            font-size: var(--fs-11); color: var(--text-dim); margin-bottom: 4px; white-space: nowrap;
+        }
+        .sum-card .v {
+            font-size: 17px; font-weight: 700; line-height: 1.25; color: var(--c);
+            font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .sum-card .v small { font-size: 11px; font-weight: 500; opacity: .75; }
+        .sum-card.c-asset { --c: #3b82f6; --bg: rgba(59, 130, 246, .10); --bd: rgba(59, 130, 246, .26); }
+        .sum-card.c-debt { --c: #f97316; --bg: rgba(249, 115, 22, .10); --bd: rgba(249, 115, 22, .28); }
+        .sum-card.c-net { --c: #8b5cf6; --bg: rgba(139, 92, 246, .10); --bd: rgba(139, 92, 246, .28); }
+        .sum-card.up { --c: #e02020; --bg: rgba(224, 32, 32, .10); --bd: rgba(224, 32, 32, .26); }
+        .sum-card.down { --c: #12a150; --bg: rgba(18, 161, 80, .10); --bd: rgba(18, 161, 80, .26); }
+        .sum-card.flat { --c: var(--text-dim); --bg: rgba(148, 163, 184, .10); --bd: var(--border-soft); }
+        .sum-card.clickable { cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+        .sum-card.clickable:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(59, 130, 246, .18); }
+        .sum-link { color: var(--c); font-weight: 600; opacity: .85; }
+        /* 饼图：去掉扇区外标签，改为右侧可滚动图例，彻底避免文字重叠 */
+        .pie-wrap { display: flex; align-items: center; gap: 10px; min-height: 340px; }
+        .pie-canvas { flex: 1 1 52%; min-width: 200px; height: 340px; }
+        .pie-legend { flex: 1 1 48%; max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+        .pie-leg-item {
+            display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+            border: 1px solid var(--border-soft); border-radius: 8px; background: var(--bg-input);
+            font-size: var(--fs-12);
+        }
+        .pie-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+        .pie-leg-name { flex: 1; min-width: 0; color: var(--text); line-height: 1.35; word-break: break-all; }
+        .pie-leg-val { flex: 0 0 auto; text-align: right; color: var(--text-dim); font-variant-numeric: tabular-nums; line-height: 1.35; white-space: nowrap; }
+        .pie-leg-val b { display: block; color: var(--text); font-weight: 600; }
+        @media (max-width: 700px) {
+            .pie-wrap { flex-direction: column; align-items: stretch; min-height: 0; }
+            .pie-canvas { flex: none; height: 260px; }
+            .pie-legend { flex: none; max-height: 220px; }
+        }
         /* 编辑弹窗里的表单字段（站内弹窗通用结构，字段样式页内自带） */
         .m-field { margin-bottom: 12px; }
         .m-field label { display: block; font-size: var(--fs-12); color: var(--text-dim); margin-bottom: 5px; }
@@ -90,7 +138,10 @@
                 <span class="wcard-note" id="pieNote"></span>
             </header>
             <div class="wcard-bd">
-                <div id="pie" style="width:100%;height:380px"></div>
+                <div class="pie-wrap" id="pieWrap">
+                    <div id="pie" class="pie-canvas"></div>
+                    <div id="pieLegend" class="pie-legend"></div>
+                </div>
             </div>
         </section>
 
@@ -137,7 +188,10 @@
                 <span class="wcard-note" id="liabPieNote"></span>
             </header>
             <div class="wcard-bd">
-                <div id="liabPie" style="width:100%;height:380px"></div>
+                <div class="pie-wrap" id="liabPieWrap">
+                    <div id="liabPie" class="pie-canvas"></div>
+                    <div id="liabPieLegend" class="pie-legend"></div>
+                </div>
             </div>
         </section>
 
@@ -251,92 +305,106 @@
         updateSummary();
     }
 
+    const ASSET_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6',
+        '#14b8a6', '#ec4899', '#84cc16', '#f97316', '#06b6d4'];
+    const DEBT_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#e11d48', '#c2410c',
+        '#9a3412', '#fb7185', '#facc15'];
+
+    function pieItems(list, colors) {
+        return list.map((it, i) => ({
+            name: it.name,
+            value: Number(it.value) || 0,
+            color: colors[i % colors.length]
+        }));
+    }
+
+    function renderPieLegend(elId, items, total) {
+        document.getElementById(elId).innerHTML = items.map(it => {
+            const pct = total > 0 ? (it.value * 100 / total).toFixed(2) + '%' : '—';
+            return '<div class="pie-leg-item" title="' + esc(it.name) + '">'
+                + '<span class="pie-dot" style="background:' + it.color + '"></span>'
+                + '<span class="pie-leg-name">' + esc(it.name) + '</span>'
+                + '<span class="pie-leg-val"><b>' + fmt(it.value) + '</b>' + pct + '</span>'
+                + '</div>';
+        }).join('');
+    }
+
+    function renderDonut(chart, el, items) {
+        chart.setOption({
+            tooltip: {trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）'},
+            series: [{
+                type: 'pie',
+                radius: ['50%', '74%'],
+                center: ['50%', '50%'],
+                avoidLabelOverlap: false,
+                itemStyle: {borderRadius: 5, borderWidth: 2, borderColor: 'transparent'},
+                label: {show: false},
+                labelLine: {show: false},
+                emphasis: {scaleSize: 6},
+                data: items.map(it => ({
+                    name: it.name, value: it.value,
+                    itemStyle: {color: it.color}
+                }))
+            }]
+        }, true);
+        chart.resize();
+    }
+
     /**
      * 资产占比环形图：只收市值大于 0 的项目（0 市值在图上不可见，只会留一个空标签）；
-     * 全部为 0 时整块退占位文案。
+     * 扇区外不画标签，右侧用独立图例展示名称、金额与占比，避免长短名称互相重叠。
      */
     let pieChart = null;
 
     function renderPie() {
         const el = document.getElementById('pie');
-        const items = (data.items || [])
+        const wrap = document.getElementById('pieWrap');
+        const raw = (data.items || [])
             .filter(i => Number(i.marketValue) > 0)
             .map(i => ({name: i.name, value: Number(i.marketValue)}));
-        if (!items.length) {
-            el.style.display = 'none';
+        if (!raw.length) {
+            wrap.style.display = 'none';
             document.getElementById('pieNote').textContent = '还没有市值大于 0 的资产项';
             if (pieChart) {
                 pieChart.clear();
             }
             return;
         }
-        el.style.display = '';
+        wrap.style.display = '';
+        const total = raw.reduce((s, i) => s + i.value, 0);
         document.getElementById('pieNote').textContent =
-            '按当前市值合计 ' + fmt(data.total ? data.total.marketValue : 0) + ' 元';
+            '按当前市值合计 ' + fmt(data.total ? data.total.marketValue : total) + ' 元';
+        const items = pieItems(raw, ASSET_COLORS);
+        renderPieLegend('pieLegend', items, total);
         pieChart = pieChart || echarts.init(el);
-        // 第二个参数 true = notMerge 全量重建：资产项增删改后必须整图重画，
-        // 增量合并会在项目数量/名称变化时残留旧扇区，表现为"占比不重算"
-        pieChart.setOption({
-            tooltip: {trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）'},
-            legend: {
-                orient: 'vertical', right: 12, top: 'middle',
-                textStyle: {color: '#9aa0aa', fontSize: 14},
-                itemWidth: 16, itemHeight: 10
-            },
-            series: [{
-                type: 'pie',
-                radius: ['42%', '68%'],
-                center: ['36%', '52%'],
-                avoidLabelOverlap: true,
-                itemStyle: {borderRadius: 6, borderWidth: 2},
-                label: {color: '#9aa0aa', fontSize: 14, formatter: '{b}\n{d}%'},
-                labelLine: {lineStyle: {color: '#5a5f68'}, length: 16, length2: 12},
-                data: items
-            }]
-        }, true);
-        pieChart.resize();
+        renderDonut(pieChart, el, items);
     }
 
     let liabPieChart = null;
 
-    /** 负债占比环形图：只收负债金额大于 0 的项目 */
+    /** 负债占比环形图：只收负债金额大于 0 的项目，图例同样独立渲染 */
     function renderLiabPie() {
         const el = document.getElementById('liabPie');
-        const items = (data.liabilities || [])
+        const wrap = document.getElementById('liabPieWrap');
+        const raw = (data.liabilities || [])
             .filter(i => Number(i.debt) > 0)
             .map(i => ({name: i.name, value: Number(i.debt)}));
-        if (!items.length) {
-            el.style.display = 'none';
+        if (!raw.length) {
+            wrap.style.display = 'none';
             document.getElementById('liabPieNote').textContent = '还没有负债金额大于 0 的负债项';
             if (liabPieChart) {
                 liabPieChart.clear();
             }
             return;
         }
-        el.style.display = '';
+        wrap.style.display = '';
+        const total = raw.reduce((s, i) => s + i.value, 0);
         const lt = data.liabilityTotal || {};
-        document.getElementById('liabPieNote').textContent = '按负债金额合计 ' + fmt(lt.debt) + ' 元';
+        document.getElementById('liabPieNote').textContent = '按负债金额合计 ' + fmt(lt.debt != null ? lt.debt : total) + ' 元';
+        const items = pieItems(raw, DEBT_COLORS);
+        renderPieLegend('liabPieLegend', items, total);
         liabPieChart = liabPieChart || echarts.init(el);
-        liabPieChart.setOption({
-            color: ['#e5484d', '#f76808', '#f59e0b', '#d97706', '#c2410c', '#9a3412'],
-            tooltip: {trigger: 'item', formatter: '{b}<br/>{c} 元（{d}%）'},
-            legend: {
-                orient: 'vertical', right: 12, top: 'middle',
-                textStyle: {color: '#9aa0aa', fontSize: 14},
-                itemWidth: 16, itemHeight: 10
-            },
-            series: [{
-                type: 'pie',
-                radius: ['42%', '68%'],
-                center: ['36%', '52%'],
-                avoidLabelOverlap: true,
-                itemStyle: {borderRadius: 6, borderWidth: 2},
-                label: {color: '#9aa0aa', fontSize: 14, formatter: '{b}\n{d}%'},
-                labelLine: {lineStyle: {color: '#5a5f68'}, length: 16, length2: 12},
-                data: items
-            }]
-        }, true);
-        liabPieChart.resize();
+        renderDonut(liabPieChart, el, items);
     }
 
     function liabTypeName(t) {
@@ -387,17 +455,55 @@
         }
     });
 
-    /** 页头摘要：总资产 / 总负债 / 净资产 / 净收益 */
+    /** 收益率文本：正数带 +，空值显示 — */
+    function rateText(v) {
+        if (v == null || isNaN(v)) {
+            return '—';
+        }
+        const n = Number(v);
+        return (n > 0 ? '+' : '') + fmt(n) + '%';
+    }
+
+    /** 涨跌配色类：正红负绿零灰 */
+    function trendCls(v) {
+        const n = Number(v);
+        return (!isFinite(n) || n === 0) ? 'flat' : (n > 0 ? 'up' : 'down');
+    }
+
+    /** 页头摘要：总资产 / 总负债 / 净资产 / 净收益 + 总收益率 / 净资产收益率 */
     function updateSummary() {
         const s = data ? (data.summary || {}) : {};
-        const profit = Number(s.netProfit);
-        const profitCls = (!isFinite(profit) || profit === 0) ? 'a-flat' : (profit > 0 ? 'a-up' : 'a-down');
+        const netProfit = Number(s.netProfit);
+        const profitCls = trendCls(netProfit);
+        const totalRateCls = trendCls(s.totalReturnRate);
+        const netRateCls = trendCls(s.netAssetsReturnRate);
         document.getElementById('wsum').innerHTML =
-            '<span class="wchip">总资产 ' + fmt(s.totalAssets) + ' 元</span>'
-            + '<span class="wchip">总负债 ' + fmt(s.totalLiabilities) + ' 元</span>'
-            + '<span class="wchip">净资产 ' + fmt(s.netAssets) + ' 元</span>'
-            + '<span class="wchip ' + profitCls + '">净收益 ' + fmt(s.netProfit) + ' 元</span>';
+            '<div class="sum-card c-asset clickable" data-act="summaryHistory" data-type="total" role="button" title="点击查看总资产日历变动">'
+            + '<div class="k"><span>总资产</span><span class="sum-link">明细 ›</span></div>'
+            + '<div class="v">' + fmt(s.totalAssets) + '<small> 元</small></div></div>'
+            + '<div class="sum-card c-debt">'
+            + '<div class="k"><span>总负债</span></div>'
+            + '<div class="v">' + fmt(s.totalLiabilities) + '<small> 元</small></div></div>'
+            + '<div class="sum-card c-net clickable" data-act="summaryHistory" data-type="net" role="button" title="点击查看净资产日历变动">'
+            + '<div class="k"><span>净资产</span><span class="sum-link">明细 ›</span></div>'
+            + '<div class="v">' + fmt(s.netAssets) + '<small> 元</small></div></div>'
+            + '<div class="sum-card ' + profitCls + '" title="净收益 = 资产盈亏合计">'
+            + '<div class="k"><span>净收益</span></div>'
+            + '<div class="v">' + fmt(s.netProfit) + '<small> 元</small></div></div>'
+            + '<div class="sum-card ' + totalRateCls + '" title="总收益率 = 净收益 ÷ 总期初">'
+            + '<div class="k"><span>总收益率</span></div>'
+            + '<div class="v">' + rateText(s.totalReturnRate) + '</div></div>'
+            + '<div class="sum-card ' + netRateCls + '" title="净资产收益率 = 净收益 ÷ 净资产">'
+            + '<div class="k"><span>净资产收益率</span></div>'
+            + '<div class="v">' + rateText(s.netAssetsReturnRate) + '</div></div>';
     }
+
+    document.getElementById('wsum').addEventListener('click', e => {
+        const el = e.target.closest('[data-act="summaryHistory"]');
+        if (el) {
+            openHistory(el.dataset.type, '');
+        }
+    });
 
     /** 按天明细：子页面分页展示 + 走势图 */
     function openHistory(type, name) {

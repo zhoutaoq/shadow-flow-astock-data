@@ -103,14 +103,14 @@ public class AssetController {
         }
         Map<String, Object> total = row("合计", "total", sumInitial, totalMv, sumProfit,
                 percentOf(sumProfit, sumInitial), sumDaily, BigDecimal.valueOf(100));
-        // 合计行同样按天落盘（需求：合计保存每天的结果），明细与走势同权益行一个口径
-        store.recordTotalSnapshot(userId, new AssetSettings.TotalSnapshot(today, sumInitial, totalMv, sumProfit));
-
         // 负债：信用卡 = 初始额度 − 当前额度，一般负债 = 直接填的金额；负差额按 0 计
         BigDecimal totalDebt = BigDecimal.ZERO;
         for (AssetSettings.LiabilityItem l : cfg.getLiabilities()) {
             totalDebt = totalDebt.add(liabilityDebt(l));
         }
+        // 合计行同样按天落盘（需求：合计保存每天的结果），明细与走势同权益行一个口径；
+        // 带上当日总负债，净资产按天明细与走势直接由此派生
+        store.recordTotalSnapshot(userId, new AssetSettings.TotalSnapshot(today, sumInitial, totalMv, sumProfit, totalDebt));
         List<Map<String, Object>> liabilityRows = new ArrayList<>();
         for (AssetSettings.LiabilityItem l : cfg.getLiabilities()) {
             BigDecimal debt = liabilityDebt(l);
@@ -129,11 +129,15 @@ public class AssetController {
         liabilityTotal.put("debt", totalDebt);
         liabilityTotal.put("weight", totalDebt.signum() > 0 ? BigDecimal.valueOf(100) : null);
 
+        BigDecimal netAssets = totalMv.subtract(totalDebt);
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalAssets", totalMv);
+        summary.put("totalInitial", sumInitial);
         summary.put("totalLiabilities", totalDebt);
-        summary.put("netAssets", totalMv.subtract(totalDebt));
+        summary.put("netAssets", netAssets);
         summary.put("netProfit", sumProfit);
+        summary.put("totalReturnRate", percentOf(sumProfit, sumInitial));
+        summary.put("netAssetsReturnRate", percentOf(sumProfit, netAssets));
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("items", rows);
@@ -210,6 +214,11 @@ public class AssetController {
             for (AssetSettings.TotalSnapshot s : store.totalHistory(userId)) {
                 rows.add(historyRow(s.getDate(), "total", nz(s.getInitial()), nz(s.getTotalValue()),
                         nz(s.getProfit())));
+            }
+        } else if ("net".equals(type)) {
+            for (AssetSettings.TotalSnapshot s : store.totalHistory(userId)) {
+                rows.add(historyRow(s.getDate(), "net", nz(s.getInitial()),
+                        nz(s.getTotalValue()).subtract(nz(s.getLiabilities())), nz(s.getProfit())));
             }
         } else if ("manual".equals(type)) {
             for (AssetSettings.ChangeRecord r : store.changeHistory(userId, name)) {

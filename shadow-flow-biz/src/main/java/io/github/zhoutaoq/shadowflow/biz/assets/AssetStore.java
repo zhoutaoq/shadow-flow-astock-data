@@ -142,7 +142,7 @@ public class AssetStore {
     public synchronized List<AssetSettings.TotalSnapshot> totalHistory(long userId) {
         List<AssetSettings.TotalSnapshot> out = new ArrayList<>();
         for (AssetSettings.TotalSnapshot s : get(userId).getTotalSnapshots()) {
-            out.add(new AssetSettings.TotalSnapshot(s.getDate(), s.getInitial(), s.getTotalValue(), s.getProfit()));
+            out.add(new AssetSettings.TotalSnapshot(s.getDate(), s.getInitial(), s.getTotalValue(), s.getProfit(), s.getLiabilities()));
         }
         return out;
     }
@@ -346,7 +346,7 @@ public class AssetStore {
         copy.setEquitySnapshots(copyEquity(s.getEquitySnapshots()));
         List<AssetSettings.TotalSnapshot> totals = new ArrayList<>(s.getTotalSnapshots().size());
         for (AssetSettings.TotalSnapshot t : s.getTotalSnapshots()) {
-            totals.add(new AssetSettings.TotalSnapshot(t.getDate(), t.getInitial(), t.getTotalValue(), t.getProfit()));
+            totals.add(new AssetSettings.TotalSnapshot(t.getDate(), t.getInitial(), t.getTotalValue(), t.getProfit(), t.getLiabilities()));
         }
         copy.setTotalSnapshots(totals);
         List<AssetSettings.ChangeRecord> logs = new ArrayList<>(s.getChangeLog().size());
