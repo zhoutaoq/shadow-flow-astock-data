@@ -19,8 +19,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -936,7 +939,7 @@ public class AccountService {
         s.setDayProfit(money(dayProfit));
         s.setDayFloatProfit(money(c.dayProfit));
         s.setDayRealizedProfit(money(realized));
-        s.setDayTradeProfit(dayTradeProfit(userId, acct.getId(), today, quotes));
+        s.setDayTradeProfit(dayTradeProfit(userId, acct.getId(), today, quotes, positions));
         s.setDayProfitPercent(c.dayKnown ? percent(dayProfit, c.dayBasisValue) : null);
         return s;
     }
@@ -953,43 +956,209 @@ public class AccountService {
      *
      * @param quotes 本次汇总已经取到的行情，按代码索引（可复用，避免重复请求）
      */
-    private BigDecimal dayTradeProfit(long userId, long accountId, String today, Map<String, Quote> quotes) {
+    private BigDecimal dayTradeProfit(long userId, long accountId, String today, Map<String, Quote> quotes,
+                                      List<Position> positions) {
         List<TradeRecord> records = repository.listRecords(userId, accountId);
         if (records == null || records.isEmpty()) {
             return BigDecimal.ZERO;
         }
-        // 当日记录里出现、但本轮汇总没取过行情的标的（例如今天已清仓），补取一轮
+        // 当日记录按标的归类，保持原顺序（记录按 id 递增 = 录入先后）
+        Map<String, List<TradeRecord>> byCode = new LinkedHashMap<>();
         Map<String, String> missing = new LinkedHashMap<>();
-        List<TradeRecord> todays = new ArrayList<>();
         for (TradeRecord r : records) {
             if (r == null || r.getCode() == null || !today.equals(tradeDateOf(r))) {
                 continue;
             }
-            todays.add(r);
-            if (TradeRecord.ACTION_BUY.equals(r.getAction()) && !quotes.containsKey(r.getCode())) {
+            byCode.computeIfAbsent(r.getCode(), k -> new ArrayList<>()).add(r);
+            if (TradeRecord.ACTION_BUY.equals(r.getAction()) && !quotes.containsKey(r.getCode())
+                    && !lastPriceCache.containsKey(r.getCode())) {
                 missing.putIfAbsent(r.getCode(),
                         r.getName() == null || r.getName().trim().isEmpty() ? r.getCode() : r.getName());
             }
         }
-        if (todays.isEmpty()) {
+        if (byCode.isEmpty()) {
             return BigDecimal.ZERO;
         }
         Map<String, Quote> extra = missing.isEmpty() ? new LinkedHashMap<String, Quote>() : fetchQuotes(missing);
-
-        BigDecimal sum = BigDecimal.ZERO;
-        for (TradeRecord r : todays) {
-            if (TradeRecord.ACTION_BUY.equals(r.getAction())) {
-                BigDecimal now = priceOf(r.getCode(), quotes, extra);
-                if (now == null || now.signum() <= 0) {
-                    continue;
+        Map<String, Position> posByCode = new HashMap<>();
+        if (positions != null) {
+            for (Position p : positions) {
+                if (p != null && p.getCode() != null) {
+                    posByCode.put(p.getCode(), p);
                 }
-                BigDecimal qty = BigDecimal.valueOf(Math.max(0, r.getQuantity()));
-                sum = sum.add(now.subtract(nz(r.getPrice())).multiply(qty));
-            } else {
-                sum = sum.add(nz(r.getRealizedProfit()));
             }
         }
+        BigDecimal sum = BigDecimal.ZERO;
+        for (Map.Entry<String, List<TradeRecord>> e : byCode.entrySet()) {
+            String code = e.getKey();
+            sum = sum.add(dayTradeProfitOne(code, e.getValue(), posByCode.get(code),
+                    records, today, quotes, extra));
+        }
         return money(sum);
+    }
+
+    /**
+     * 单只标的的当日操作盈亏：按成交先后重放，卖出先抵扣开盘前底仓（按开盘前成本）、
+     * 再抵扣当天买入的份额（按买入价），余下的当天买入份额按现价估浮盈。
+     *
+     * <p>这样同一只票当天既买又卖时不会重复计算：卖出用掉当天买入的部分不再算浮盈，
+     * 也不会因为当天加仓摊薄了成本价、把卖出腿的利润算歪。
+     */
+    private BigDecimal dayTradeProfitOne(String code, List<TradeRecord> todayRecs, Position pos,
+                                         List<TradeRecord> allRecords, String today,
+                                         Map<String, Quote> quotes, Map<String, Quote> extra) {
+        int buyQty = 0;
+        BigDecimal buyAmt = BigDecimal.ZERO;
+        int sellQty = 0;
+        for (TradeRecord r : todayRecs) {
+            int q = Math.max(0, r.getQuantity());
+            if (q <= 0) {
+                continue;
+            }
+            if (TradeRecord.ACTION_BUY.equals(r.getAction())) {
+                buyQty += q;
+                buyAmt = buyAmt.add(nz(r.getPrice()).multiply(BigDecimal.valueOf(q)));
+            } else if (TradeRecord.ACTION_SELL.equals(r.getAction())) {
+                sellQty += q;
+            }
+        }
+        int qNow = pos == null ? 0 : Math.max(0, pos.getQuantity());
+        int q0 = Math.max(0, qNow + sellQty - buyQty);
+
+        // 开盘前底仓成本：优先用今天之前的操作记录重放；没有记录但持仓还在时用当前成本反推
+        BigDecimal c0 = null;
+        if (q0 > 0) {
+            Holding h = replayBeforeToday(allRecords, code, today);
+            if (h != null && h.qty == q0) {
+                c0 = h.cost;
+            }
+            if (c0 == null && pos != null) {
+                BigDecimal baseCost = nz(pos.getCostPrice())
+                        .multiply(BigDecimal.valueOf(q0 + buyQty)).subtract(buyAmt);
+                if (baseCost.signum() > 0) {
+                    c0 = baseCost.divide(BigDecimal.valueOf(q0), MONEY_SCALE + 2, RoundingMode.HALF_UP);
+                }
+            }
+        }
+        BigDecimal now = priceOf(code, quotes, extra);
+
+        // 缺少开盘前成本依据（老数据/手工建仓且记录不全）：退回旧的单腿算法
+        if (q0 > 0 && c0 == null) {
+            BigDecimal legacy = BigDecimal.ZERO;
+            for (TradeRecord r : todayRecs) {
+                int q = Math.max(0, r.getQuantity());
+                if (TradeRecord.ACTION_BUY.equals(r.getAction())) {
+                    if (now != null && now.signum() > 0) {
+                        legacy = legacy.add(now.subtract(nz(r.getPrice())).multiply(BigDecimal.valueOf(q)));
+                    }
+                } else {
+                    legacy = legacy.add(nz(r.getRealizedProfit()));
+                }
+            }
+            return legacy;
+        }
+
+        int overnight = q0;
+        Deque<BuyLot> buyLots = new ArrayDeque<>();
+        BigDecimal profit = BigDecimal.ZERO;
+        for (TradeRecord r : todayRecs) {
+            int q = Math.max(0, r.getQuantity());
+            if (q <= 0) {
+                continue;
+            }
+            BigDecimal price = nz(r.getPrice());
+            if (TradeRecord.ACTION_BUY.equals(r.getAction())) {
+                buyLots.addLast(new BuyLot(q, price));
+                continue;
+            }
+            if (!TradeRecord.ACTION_SELL.equals(r.getAction())) {
+                continue;
+            }
+            int left = q;
+            if (overnight > 0) {
+                int take = Math.min(overnight, left);
+                profit = profit.add(price.subtract(c0).multiply(BigDecimal.valueOf(take)));
+                overnight -= take;
+                left -= take;
+            }
+            while (left > 0 && !buyLots.isEmpty()) {
+                BuyLot lot = buyLots.peekFirst();
+                int take = Math.min(lot.qty, left);
+                profit = profit.add(price.subtract(lot.price).multiply(BigDecimal.valueOf(take)));
+                lot.qty -= take;
+                left -= take;
+                if (lot.qty <= 0) {
+                    buyLots.removeFirst();
+                }
+            }
+            if (left > 0) {
+                // 记录与持仓数量对不上（手工改过持仓等）：剩余部分按记录里的已实现盈亏兜底
+                profit = profit.add(nz(r.getRealizedProfit()));
+            }
+        }
+        for (BuyLot lot : buyLots) {
+            if (lot.qty > 0 && now != null && now.signum() > 0) {
+                profit = profit.add(now.subtract(lot.price).multiply(BigDecimal.valueOf(lot.qty)));
+            }
+        }
+        return profit;
+    }
+
+    /** 今天之前该标的按操作记录重放出来的持仓与成本均值；没有历史记录返回 null */
+    private static Holding replayBeforeToday(List<TradeRecord> records, String code, String today) {
+        List<TradeRecord> sorted = new ArrayList<>(records);
+        sorted.sort(Comparator.comparing((TradeRecord r) ->
+                (r.getTradeDate() == null ? "" : r.getTradeDate())
+                        + " " + (r.getTime() == null ? "" : r.getTime())));
+        BigDecimal cost = BigDecimal.ZERO;
+        int qty = 0;
+        for (TradeRecord r : sorted) {
+            if (r == null || !code.equals(r.getCode())) {
+                continue;
+            }
+            String d = tradeDateOf(r);
+            if (d.compareTo(today) >= 0) {
+                continue;
+            }
+            int q = Math.max(0, r.getQuantity());
+            if (q <= 0) {
+                continue;
+            }
+            if (TradeRecord.ACTION_BUY.equals(r.getAction())) {
+                BigDecimal price = nz(r.getPrice());
+                cost = cost.multiply(BigDecimal.valueOf(qty)).add(price.multiply(BigDecimal.valueOf(q)))
+                        .divide(BigDecimal.valueOf(qty + q), MONEY_SCALE + 2, RoundingMode.HALF_UP);
+                qty += q;
+            } else if (TradeRecord.ACTION_SELL.equals(r.getAction())) {
+                qty = Math.max(0, qty - q);
+                if (qty == 0) {
+                    cost = BigDecimal.ZERO;
+                }
+            }
+        }
+        return qty > 0 && cost.signum() > 0 ? new Holding(qty, cost) : null;
+    }
+
+    /** 历史记录重放出来的持仓：数量 + 成本均价 */
+    private static final class Holding {
+        final int qty;
+        final BigDecimal cost;
+
+        Holding(int qty, BigDecimal cost) {
+            this.qty = qty;
+            this.cost = cost;
+        }
+    }
+
+    /** 当天买入的一笔份额：卖出时按先进先出扣减，剩下的按现价估浮盈 */
+    private static final class BuyLot {
+        int qty;
+        final BigDecimal price;
+
+        BuyLot(int qty, BigDecimal price) {
+            this.qty = qty;
+            this.price = price;
+        }
     }
 
     /** 记录的成交日期：老数据没写 tradeDate，退回录入时刻的前 10 位 */
@@ -1088,7 +1257,7 @@ public class AccountService {
             initValue = initValue.add(nz(a.getInitValue()));
             cash = cash.add(nz(a.getCash()));
             // 每本账各自算，再合起来 —— 首页不带 accountId，走的就是这个汇总
-            dayTrade = dayTrade.add(dayTradeProfit(userId, a.getId(), today, quotes));
+            dayTrade = dayTrade.add(dayTradeProfit(userId, a.getId(), today, quotes, positions));
             if (!c.dayKnown) {
                 dayKnown = false;
             }
