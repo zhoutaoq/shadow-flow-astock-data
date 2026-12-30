@@ -88,29 +88,37 @@ jobs:
           SSH_OPT="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3"
           SSH_CMD="sshpass -e ssh $SSH_OPT -p $PORT $TARGET"
           SCP_CMD="sshpass -e scp $SSH_OPT -P $PORT"
-          SFTP_CMD="sshpass -e sftp -b - $SSH_OPT -P $PORT $TARGET"
 
           # 先清掉上一轮可能残留的半成品，再传小文件（顺带确认 SFTP 通道可用）
-          timeout 60 $SSH_CMD "rm -f ${DIR}/${JAR}.jar.new ${DIR}/${JAR}.jar.uploading; echo cleaned"
+          timeout 60 $SSH_CMD "rm -f ${DIR}/${JAR}.jar.new ${DIR}/${JAR}.jar.uploading ${DIR}/${JAR}.chunk; echo cleaned"
           timeout 120 $SCP_CMD sh/remote.sh sh/server.env "${TARGET}:${DIR}/"
           echo "[OK] remote.sh / server.env 已同步"
 
-          # 海外 runner 到国内服务器的 SSH 长连接常在传 23MB jar 时断连或半截，
-          # 用 sftp reput 分段续传 + 按远端实际大小重试，避免单条连接撑满 25 分钟才失败。
+          # 海外 runner 到国内服务器的 SSH 长连接撑不住 23MB 一次性传输，
+          # 切 1MB 小块用 scp 逐块传、远端 cat 追加，单块失败只重传这一块。
           LOCAL_JAR="shadow-flow-biz/target/${JAR}.jar"
           LOCAL_SIZE=$(stat -c%s "$LOCAL_JAR")
-          echo "本地 jar 大小: ${LOCAL_SIZE}"
+          CHUNK_DIR=$(mktemp -d)
+          split -b 1048576 -d "$LOCAL_JAR" "${CHUNK_DIR}/part-"
+          echo "本地 jar 大小: ${LOCAL_SIZE}，分块数: $(ls -1 "${CHUNK_DIR}" | wc -l)"
           timeout 60 $SSH_CMD "touch ${DIR}/${JAR}.jar.uploading"
-          REMOTE_SIZE=0
-          for i in $(seq 1 5); do
-            echo "[upload] 第 ${i}/5 次，远端已传 ${REMOTE_SIZE} 字节"
-            printf 'reput %s %s\n' "$LOCAL_JAR" "${DIR}/${JAR}.jar.uploading" | timeout 300 $SFTP_CMD || true
-            REMOTE_SIZE=$(timeout 60 $SSH_CMD "stat -c%s ${DIR}/${JAR}.jar.uploading 2>/dev/null || echo 0")
-            if [ "${REMOTE_SIZE}" = "${LOCAL_SIZE}" ]; then
-              echo "[OK] jar 上传完成（${REMOTE_SIZE} 字节）"
-              break
+          for f in "${CHUNK_DIR}"/part-*; do
+            ok=0
+            for attempt in $(seq 1 5); do
+              if timeout 180 $SCP_CMD "$f" "${TARGET}:${DIR}/${JAR}.chunk" \
+                 && timeout 60 $SSH_CMD "cat ${DIR}/${JAR}.chunk >> ${DIR}/${JAR}.jar.uploading && rm -f ${DIR}/${JAR}.chunk"; then
+                ok=1
+                break
+              fi
+              echo "[warn] $(basename "$f") 第 ${attempt}/5 次失败"
+            done
+            if [ "$ok" != "1" ]; then
+              echo "::error::分块 $(basename "$f") 上传失败，终止发布"
+              exit 1
             fi
           done
+          REMOTE_SIZE=$(timeout 60 $SSH_CMD "stat -c%s ${DIR}/${JAR}.jar.uploading")
+          echo "远端 jar 大小: ${REMOTE_SIZE}"
           if [ "${REMOTE_SIZE}" != "${LOCAL_SIZE}" ]; then
             echo "::error::上传不完整（本地 ${LOCAL_SIZE} / 远端 ${REMOTE_SIZE}），终止发布"
             exit 1
