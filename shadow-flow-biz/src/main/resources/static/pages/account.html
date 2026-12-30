@@ -108,7 +108,7 @@
                         <div class="akpi">
                             <div class="akpi-t">当日收益</div>
                             <div class="akpi-v" id="kDayProfit">-</div>
-                            <div class="akpi-d" id="kDayPct">持仓浮动 + 当日已实现</div>
+                            <div class="akpi-d" id="kDayPct">与持仓明细当日收益之和一致</div>
                         </div>
                         <div class="akpi">
                             <div class="akpi-t">当日操作盈亏</div>
@@ -497,7 +497,7 @@
         if (s.dayStarted === false) {
             document.getElementById('kDayPct').textContent = '未开盘 · 当日收益按 0 计';
         } else {
-            // 当日收益 = 持仓浮动 + 当天卖出的已实现，副标题把两个来源摊开，便于核对
+            // 当日收益 = Σ持仓明细当日收益；当天卖出的已实现单列，副标题把两项摊开便于核对
             const parts = ['浮动 ' + moneySigned(s.dayFloatProfit), '已实现 ' + moneySigned(s.dayRealizedProfit)];
             if (s.dayProfitPercent != null) {
                 parts.push(pctSigned(s.dayProfitPercent));

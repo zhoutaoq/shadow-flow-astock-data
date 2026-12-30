@@ -20,7 +20,7 @@ public class AccountTrendPoint {
     private BigDecimal totalValue = BigDecimal.ZERO;
     /** 持仓市值（元），画图时用来对照「是持仓涨了还是现金变了」 */
     private BigDecimal positionValue = BigDecimal.ZERO;
-    /** 当日收益（元）：口径与页面一致（持仓浮动 + 当日已实现） */
+    /** 当日收益（元）：口径与页面一致（Σ 持仓浮动当日盈亏） */
     private BigDecimal dayProfit = BigDecimal.ZERO;
 
     public AccountTrendPoint() {

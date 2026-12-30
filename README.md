@@ -129,7 +129,7 @@ CREATE DATABASE mydb DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 | 口径 | 算什么 |
 | --- | --- |
-| 当日盈亏 | 今日浮动 + 今日已实现 |
+| 当日盈亏 | 持仓浮动当日盈亏（= 持仓明细「当日收益」列之和）；当日已实现单列 |
 | 总盈亏 | 持仓市值 + 可用 − 期初市值 |
 | 当日操作盈亏 | 今日每笔操作放到现价值多少 |
 

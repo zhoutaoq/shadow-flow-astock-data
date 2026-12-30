@@ -12,7 +12,7 @@ import java.util.List;
  *   <li>持仓市值 = Σ(数量 × 现价)；</li>
  *   <li>当前总市值 = 持仓市值 + 可用金额；</li>
  *   <li>总收益 = 当前总市值 - 期初市值；</li>
- *   <li>当日收益 = 持仓浮动当日盈亏 + 当日已实现盈亏。</li>
+ *   <li>当日收益 = Σ 持仓浮动当日盈亏（当日已实现盈亏单列）。</li>
  * </ul>
  */
 public class AccountSummary {
@@ -38,10 +38,10 @@ public class AccountSummary {
     /** 总收益率（%）：期初市值为 0 时为 null */
     private BigDecimal totalProfitPercent;
     /**
-     * 当日收益（元）= 持仓浮动当日盈亏 + 当日已实现盈亏（需求 v1.5.5 第 ② 条）。
+     * 当日收益（元）= Σ 持仓浮动当日盈亏，与持仓明细「当日收益」列之和一致。
      *
-     * <p>v1.5.4 之前这里一律是 Σ((现价 - 昨收) × 数量)，当天买入的份额被拿昨收当基准、
-     * 当天卖出的已实现完全没算，所以是错的。
+     * <p>当天卖出落袋的部分单列在 {@link #dayRealizedProfit}，不并入这里，
+     * 否则顶部合计与明细列对不上。
      */
     private BigDecimal dayProfit = BigDecimal.ZERO;
     /** 当日浮动盈亏（元）：仍持有的份额按各自基准价算出来的部分 */

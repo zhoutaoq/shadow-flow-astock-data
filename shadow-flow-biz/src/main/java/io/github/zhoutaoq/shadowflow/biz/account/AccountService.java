@@ -60,9 +60,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * </ol>
  * 三类份额混在一只标的上时按份额加权出一个「当量基准价」，页面看得到折算后的均价与口径说明。
  *
- * <p><b>2. 当天卖出的部分单列「当日已实现盈亏」</b>，与持仓浮动一起构成账户当日收益：
+ * <p><b>2. 当天卖出的部分单列「当日已实现盈亏」</b>，不并入账户当日收益：
  * <pre>
- * 账户当日收益 = Σ 持仓浮动当日盈亏 + 当日已实现盈亏
+ * 账户当日收益 = Σ 持仓浮动当日盈亏（与持仓明细「当日收益」列之和一致）
  * 当日已实现   = (卖出成交价 - 该份额的基准价) × 卖出数量
  * </pre>
  * 落盘在 {@link Account#getDayRealizedProfit()}，日期不是今天就按 0 参与计算，
@@ -236,8 +236,7 @@ public class AccountService {
             // 顺手把每只票的已实现盈亏算出来，页面要在总盈亏后面加括号
             fillCostHistory(positions, repository.listRecords(a.getUserId(), a.getId()));
             Calc c = calc(positions, quotes, today);
-            BigDecimal realized = dayRealizedOf(a, today);
-            BigDecimal dayProfit = c.dayProfit.add(realized);
+            BigDecimal dayProfit = c.dayProfit;
 
             AccountView v = new AccountView();
             v.setId(a.getId());
@@ -918,7 +917,7 @@ public class AccountService {
         // v1.6.9：未开盘当日收益一律 0 —— 当日已实现也一样，今天还没成交过就不能算「当日」
         boolean started = dayStarted(quotes, today);
         BigDecimal realized = started ? dayRealizedOf(acct, today) : BigDecimal.ZERO;
-        BigDecimal dayProfit = c.dayProfit.add(realized);
+        BigDecimal dayProfit = c.dayProfit;
 
         AccountSummary s = new AccountSummary();
         s.setAccountId(acct.getId());
@@ -1093,7 +1092,7 @@ public class AccountService {
                 dayKnown = false;
             }
         }
-        BigDecimal dayProfit = dayFloatProfit.add(dayRealizedProfit);
+        BigDecimal dayProfit = dayFloatProfit;
 
         s.setInitValue(money(initValue));
         s.setCash(money(cash));
