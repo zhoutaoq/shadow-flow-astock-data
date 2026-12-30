@@ -191,7 +191,7 @@
                         <div class="akpi">
                             <div class="akpi-t">当日操作盈亏</div>
                             <div class="akpi-v" id="kTradeProfit">-</div>
-                            <div class="akpi-d">卖(卖价-成本) + 买(现价-买价)</div>
+                            <div class="akpi-d">卖(卖价-现价) + 买(现价-买价)</div>
                         </div>
                     </div>
                 </div>
@@ -827,7 +827,7 @@
             document.getElementById('kDayPct').textContent = parts.join(' · ');
         }
 
-        // 当日操作盈亏（v1.9.0）：与「我的账户」页同一口径，卖(卖价-成本) + 买(现价-买价)
+        // 当日操作盈亏（v1.9.0）：与「我的账户」页同一口径，卖(卖价-现价) + 买(现价-买价)
         setKpi('kTradeProfit', moneySigned(s.dayTradeProfit), dir(s.dayTradeProfit));
 
         // 行情口径：未开盘按昨收、行情断了按最近价，写出来省得以为数字没刷新

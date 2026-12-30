@@ -113,7 +113,7 @@
                         <div class="akpi">
                             <div class="akpi-t">当日操作盈亏</div>
                             <div class="akpi-v" id="kTradeProfit">-</div>
-                            <div class="akpi-d" id="kTradeDesc">卖(卖价-成本) + 买(现价-买价)</div>
+                            <div class="akpi-d" id="kTradeDesc">卖(卖价-现价) + 买(现价-买价)</div>
                         </div>
                     </div>
                 </div>
@@ -511,7 +511,7 @@
             document.getElementById('kDayPct').textContent = parts.join(' · ');
         }
 
-        // 当日操作盈亏（v1.9.0）：卖(卖价-成本) + 买(现价-买价)，按成交数量加权
+        // 当日操作盈亏（v1.9.0）：卖(卖价-现价) + 买(现价-买价)，按成交数量加权
         setKpi('kTradeProfit', moneySigned(s.dayTradeProfit), dir(s.dayTradeProfit));
     }
 
