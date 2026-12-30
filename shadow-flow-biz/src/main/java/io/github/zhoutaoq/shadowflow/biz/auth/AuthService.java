@@ -111,6 +111,7 @@ public class AuthService {
             throw new IllegalArgumentException("注册入口已关闭，请联系管理员开通账号");
         }
         String name = checkUsername(username);
+        emailCodes.checkDomainAllowed(name);
         checkPassword(password);
         if (users.findByUsername(name) != null) {
             throw new IllegalArgumentException("该邮箱已注册");
@@ -176,6 +177,7 @@ public class AuthService {
      */
     public String sendRegisterCode(String username) {
         String name = checkUsername(username);
+        emailCodes.checkDomainAllowed(name);
         if (!props.getAuth().isRegistrationEnabled()) {
             throw new IllegalArgumentException("注册入口已关闭，请联系管理员开通账号");
         }

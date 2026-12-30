@@ -54,6 +54,17 @@ public class MailProperties {
     /** 注册是否必须验证码 */
     private boolean requireOnRegister = true;
 
+    /** 注册邮箱域名黑名单文件路径：每行一个域名，支持 # 注释；文件不存在则无黑名单 */
+    private String blockedDomainsFile = "";
+
+    public String getBlockedDomainsFile() {
+        return blockedDomainsFile;
+    }
+
+    public void setBlockedDomainsFile(String blockedDomainsFile) {
+        this.blockedDomainsFile = blockedDomainsFile;
+    }
+
     public boolean isEnabled() {
         return enabled;
     }

@@ -124,6 +124,7 @@ public class EmailCodeService {
      */
     public String send(String email) {
         String mail = normalize(email);
+        checkDomainAllowed(mail);
         if (!configured()) {
             throw new IllegalArgumentException("邮件服务未配置，暂时无法获取验证码，请联系管理员");
         }
@@ -161,6 +162,36 @@ public class EmailCodeService {
         return "验证码已发送至 " + maskEmail(mail) + "，" + ttlMinutes() + " 分钟内有效";
     }
 
+    /** 邮箱域名黑名单校验：读取配置的黑名单文件，命中域名或其子域名直接拒绝 */
+    public void checkDomainAllowed(String email) {
+        String mail = normalize(email);
+        int at = mail.lastIndexOf('@');
+        String domain = at >= 0 ? mail.substring(at + 1) : "";
+        String path = props.getBlockedDomainsFile();
+        if (domain.isEmpty() || path == null || path.trim().isEmpty()) {
+            return;
+        }
+        java.nio.file.Path file = java.nio.file.Paths.get(path.trim());
+        if (!java.nio.file.Files.isRegularFile(file)) {
+            return;
+        }
+        try {
+            for (String line : java.nio.file.Files.readAllLines(file)) {
+                String d = line == null ? "" : line.trim().toLowerCase();
+                if (d.isEmpty() || d.startsWith("#")) {
+                    continue;
+                }
+                if (domain.equals(d) || domain.endsWith("." + d)) {
+                    throw new IllegalArgumentException("该邮箱域名不支持注册，请使用其他邮箱");
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("[mail] 读取邮箱域名黑名单失败 {}：{}", file, e.getMessage());
+        }
+    }
+
     /**
      * 校验注册验证码；通过后立即作废（一次性）。
      *
@@ -168,6 +199,7 @@ public class EmailCodeService {
      */
     public void verify(String email, String code) {
         String mail = normalize(email);
+        checkDomainAllowed(mail);
         String input = code == null ? "" : code.trim();
         if (input.isEmpty()) {
             throw new IllegalArgumentException("请填写邮箱验证码");

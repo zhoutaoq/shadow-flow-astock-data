@@ -138,6 +138,8 @@ app:
     max-attempts: 5
     # 注册必须验证码
     require-on-register: true
+    # 注册邮箱域名黑名单文件：每行一个域名（支持 # 注释），命中域名或其子域名不允许注册/发码
+    blocked-domains-file: ${MAIL_BLOCKED_DOMAINS_FILE:/home/stock-backtesting/mail-blocked-domains.txt}
   # ============================================================
   # 股票名称跳转：全站股票名称加超链接，点击开新窗口
   #
