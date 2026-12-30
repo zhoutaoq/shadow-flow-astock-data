@@ -1,8 +1,5 @@
 name: 构建并发布到生产
 
-# 流水线已关闭：推送不触发自动发布，手动运行也不会执行部署任务。
-# 恢复发布时去掉 deploy 作业的 if: false 并恢复 push 触发即可。
-
 # 推送到 github / main 分支即自动：Maven 打包 -> 上传 jar -> 远端重启 -> 探活。
 # 也可在 GitHub 页面 Actions 里手动 Run workflow。
 #
@@ -21,6 +18,10 @@ name: 构建并发布到生产
 # 构建产物里不含任何凭据（详见 AGENTS.md 第 2 节）。
 
 on:
+  push:
+    branches:
+      - github
+      - main
   workflow_dispatch:
 
 concurrency:
@@ -30,7 +31,6 @@ concurrency:
 jobs:
   deploy:
     name: 打包并重启线上服务
-    if: false
     runs-on: ubuntu-latest
 
     steps:
@@ -88,20 +88,30 @@ jobs:
           SSH_OPT="-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3"
           SSH_CMD="sshpass -e ssh $SSH_OPT -p $PORT $TARGET"
           SCP_CMD="sshpass -e scp $SSH_OPT -P $PORT"
+          SFTP_CMD="sshpass -e sftp -b - $SSH_OPT -P $PORT $TARGET"
 
           # 先清掉上一轮可能残留的半成品，再传小文件（顺带确认 SFTP 通道可用）
           timeout 60 $SSH_CMD "rm -f ${DIR}/${JAR}.jar.new ${DIR}/${JAR}.jar.uploading; echo cleaned"
           timeout 120 $SCP_CMD sh/remote.sh sh/server.env "${TARGET}:${DIR}/"
           echo "[OK] remote.sh / server.env 已同步"
 
-          # jar 先传成 .uploading，校验大小一致后才改名成 .jar.new —— 传一半的包绝不能进 swap
+          # 海外 runner 到国内服务器的 SSH 长连接常在传 23MB jar 时断连或半截，
+          # 用 sftp reput 分段续传 + 按远端实际大小重试，避免单条连接撑满 25 分钟才失败。
           LOCAL_JAR="shadow-flow-biz/target/${JAR}.jar"
           LOCAL_SIZE=$(stat -c%s "$LOCAL_JAR")
           echo "本地 jar 大小: ${LOCAL_SIZE}"
-          time timeout 1500 $SCP_CMD "$LOCAL_JAR" "${TARGET}:${DIR}/${JAR}.jar.uploading"
-          REMOTE_SIZE=$(timeout 60 $SSH_CMD "stat -c%s ${DIR}/${JAR}.jar.uploading")
-          echo "远端 jar 大小: ${REMOTE_SIZE}"
-          if [ "$LOCAL_SIZE" != "$REMOTE_SIZE" ]; then
+          timeout 60 $SSH_CMD "touch ${DIR}/${JAR}.jar.uploading"
+          REMOTE_SIZE=0
+          for i in $(seq 1 5); do
+            echo "[upload] 第 ${i}/5 次，远端已传 ${REMOTE_SIZE} 字节"
+            printf 'reput %s %s\n' "$LOCAL_JAR" "${DIR}/${JAR}.jar.uploading" | timeout 300 $SFTP_CMD || true
+            REMOTE_SIZE=$(timeout 60 $SSH_CMD "stat -c%s ${DIR}/${JAR}.jar.uploading 2>/dev/null || echo 0")
+            if [ "${REMOTE_SIZE}" = "${LOCAL_SIZE}" ]; then
+              echo "[OK] jar 上传完成（${REMOTE_SIZE} 字节）"
+              break
+            fi
+          done
+          if [ "${REMOTE_SIZE}" != "${LOCAL_SIZE}" ]; then
             echo "::error::上传不完整（本地 ${LOCAL_SIZE} / 远端 ${REMOTE_SIZE}），终止发布"
             exit 1
           fi
