@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
     <title>我的账户</title>
     <link rel="stylesheet" href="/css/common.css?v=20261225e">
-    <link rel="stylesheet" href="/css/account.css?v=20261230b">
+    <link rel="stylesheet" href="/css/account.css?v=20261230c">
 </head>
 <body>
 <header class="topbar">
@@ -113,7 +113,7 @@
                         <div class="akpi">
                             <div class="akpi-t">当日操作盈亏</div>
                             <div class="akpi-v" id="kTradeProfit">-</div>
-                            <div class="akpi-d" id="kTradeDesc">卖(卖价-现价) + 买(现价-买价)</div>
+                            <div class="akpi-d" id="kTradeDesc">卖(卖价-成本) + 买(现价-买价)</div>
                         </div>
                     </div>
                 </div>
@@ -126,12 +126,16 @@
                     <h2>持仓列表</h2>
                     <span class="acard-note" id="posCount"></span>
                     <div class="acard-acts">
+                        <div class="aseg aseg-sm" id="posView">
+                            <button type="button" data-mode="table" class="on" onclick="setPosView('table')">表格</button>
+                            <button type="button" data-mode="chart" onclick="setPosView('chart')">图形</button>
+                        </div>
                         <button class="btn-ghost btn-sm" onclick="openPositionModal()">＋ 添加持仓</button>
                         <button class="btn-ghost btn-sm" onclick="openRecordModal()">＋ 添加操作记录</button>
                     </div>
                 </header>
                 <div class="acard-bd">
-                    <div class="atable-wrap">
+                    <div class="atable-wrap" id="posWrap">
                         <table class="atable">
                             <thead>
                             <tr>
@@ -146,6 +150,8 @@
                             <tbody id="posBody"></tbody>
                         </table>
                     </div>
+                    <div class="apos-chart" id="posChart" style="display:none"></div>
+                    <div class="atrend-empty" id="posChartEmpty" style="display:none"></div>
                 </div>
             </section>
 
@@ -227,6 +233,8 @@
     let cfg = null;          // /api/account 当前账户设置
     let summary = null;      // /api/account/summary 当前账户汇总
     let profitChart = null;  // 标的盈亏分布图
+    let posView = 'table';   // 持仓列表视图：table 表格 / chart 当日盈亏面积图
+    let posChart = null;     // 持仓列表图形视图
     let limits = null;       // /api/account/limits
     let curId = 0;           // 当前进入的账户 id；0 = 停在账户列表
     let recAction = 'buy';   // 「添加操作记录」弹窗里当前选中的方向
@@ -503,7 +511,7 @@
             document.getElementById('kDayPct').textContent = parts.join(' · ');
         }
 
-        // 当日操作盈亏（v1.9.0）：卖(卖价-现价) + 买(现价-买价)，按成交数量加权
+        // 当日操作盈亏（v1.9.0）：卖(卖价-成本) + 买(现价-买价)，按成交数量加权
         setKpi('kTradeProfit', moneySigned(s.dayTradeProfit), dir(s.dayTradeProfit));
     }
 
@@ -697,7 +705,86 @@
         document.getElementById('posCount').textContent = ps.length + ' 条';
     }
 
+    /** 持仓列表「表格 / 图形」切换 */
+    function setPosView(mode) {
+        posView = mode === 'chart' ? 'chart' : 'table';
+        const seg = document.getElementById('posView');
+        if (seg) {
+            seg.querySelectorAll('button').forEach(function (b) {
+                b.classList.toggle('on', b.getAttribute('data-mode') === posView);
+            });
+        }
+        renderPositions((summary && summary.positions) || []);
+    }
+
+    /**
+     * 持仓列表图形视图（参考「标的盈亏分布」）：每只持仓一块面积，
+     * 面积按当日盈亏金额的绝对值划分，红盈绿亏；当日盈亏全是 0（未开盘 / 没行情）时不画。
+     */
+    function renderPosChart(rows, box, empty) {
+        if (!window.echarts) return;
+        const data = [];
+        (rows || []).forEach(p => {
+            const v = Number(p.dayProfit || 0);
+            if (!v) return;
+            data.push({
+                name: p.name || p.code,
+                value: Math.abs(v),
+                dayProfit: v,
+                itemStyle: {color: v >= 0 ? '#e5484d' : '#2f9e44'}
+            });
+        });
+        if (!data.length) {
+            box.style.display = 'none';
+            empty.style.display = '';
+            empty.textContent = (rows && rows.length) ? '当日盈亏都是 0，没有可画的面积' : '这本账户还没有持仓';
+            return;
+        }
+        empty.style.display = 'none';
+        box.style.display = '';
+        data.sort((a, b) => b.value - a.value);
+        // 3 秒刷新就重画一次：复用同一个实例、关掉动画，免得每跳一次都重新进场
+        if (!posChart) {
+            posChart = echarts.init(box);
+        }
+        posChart.setOption({
+            animation: false,
+            tooltip: {
+                formatter: p => p.name + '<br>当日盈亏 ' + (p.data.dayProfit >= 0 ? '+' : '')
+                    + p.data.dayProfit.toFixed(2) + ' 元'
+            },
+            series: [{
+                type: 'treemap',
+                roam: false,
+                nodeClick: false,
+                breadcrumb: {show: false},
+                width: '100%',
+                height: '100%',
+                itemStyle: {borderColor: 'rgba(255,255,255,.3)', borderWidth: 2, gapWidth: 2},
+                label: {
+                    show: true,
+                    fontSize: 13,
+                    lineHeight: 18,
+                    formatter: p => p.name + '\n' + (p.data.dayProfit >= 0 ? '+' : '')
+                        + p.data.dayProfit.toFixed(0)
+                },
+                data: data
+            }]
+        }, true);
+    }
+
     function renderPositions(rows) {
+        const wrap = document.getElementById('posWrap');
+        const chartBox = document.getElementById('posChart');
+        const chartEmpty = document.getElementById('posChartEmpty');
+        if (posView === 'chart') {
+            wrap.style.display = 'none';
+            renderPosChart(rows, chartBox, chartEmpty);
+            return;
+        }
+        wrap.style.display = '';
+        chartBox.style.display = 'none';
+        chartEmpty.style.display = 'none';
         const body = document.getElementById('posBody');
         if (!rows.length) {
             body.innerHTML = '<tr><td class="empty" colspan="6">这本账户还没有持仓</td></tr>';
@@ -1988,6 +2075,7 @@
         // 走势图跟着窗口缩放；页面切换主题会重载，这里只处理尺寸
         window.addEventListener('resize', function () {
             if (trendChart) trendChart.resize();
+            if (posChart) posChart.resize();
         });
         const lr = await get('/api/account/limits');
         if (lr && lr.success) {

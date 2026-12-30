@@ -942,13 +942,13 @@ public class AccountService {
     }
 
     /**
-     * 当日操作盈亏（v1.9.0）：当天每一笔「放到现在的价格上」值多少。
+     * 当日操作盈亏（v1.9.0）：今天每笔操作到现在的实际盈亏。
      *
-     * <p>= Σ卖出（卖出价 - 现价）× 成交数量 + Σ买入（现价 - 买入价）× 成交数量。
-     * 卖出后价格跌了算正（卖对了），买入后价格涨了算正（买对了）；只统计成交日期是今天的记录。
+     * <p>= Σ卖出记录的已实现盈亏（(卖价 - 成本价) × 量） + Σ买入（现价 - 买价）× 量。
+     * 卖出按成本落袋、买入按现价估值：买高了、卖亏了都是负的；只统计成交日期是今天的记录。
      *
      * <p>现价优先用本轮已经取到的行情（{@code quotes}），没有再查一次缓存
-     * （{@link #lastPriceCache}，覆盖今天卖出后已清仓的标的）；两处都没有就按 0 计 ——
+     * （{@link #lastPriceCache}，覆盖今天卖出后已清仓的标的）；两处都没有就跳过这一笔 ——
      * 缺一只标的的行情不该让整块数字变成 null。
      *
      * @param quotes 本次汇总已经取到的行情，按代码索引（可复用，避免重复请求）
@@ -966,7 +966,7 @@ public class AccountService {
                 continue;
             }
             todays.add(r);
-            if (!quotes.containsKey(r.getCode())) {
+            if (TradeRecord.ACTION_BUY.equals(r.getAction()) && !quotes.containsKey(r.getCode())) {
                 missing.putIfAbsent(r.getCode(),
                         r.getName() == null || r.getName().trim().isEmpty() ? r.getCode() : r.getName());
             }
@@ -978,15 +978,16 @@ public class AccountService {
 
         BigDecimal sum = BigDecimal.ZERO;
         for (TradeRecord r : todays) {
-            BigDecimal now = priceOf(r.getCode(), quotes, extra);
-            if (now == null || now.signum() <= 0) {
-                continue;
+            if (TradeRecord.ACTION_BUY.equals(r.getAction())) {
+                BigDecimal now = priceOf(r.getCode(), quotes, extra);
+                if (now == null || now.signum() <= 0) {
+                    continue;
+                }
+                BigDecimal qty = BigDecimal.valueOf(Math.max(0, r.getQuantity()));
+                sum = sum.add(now.subtract(nz(r.getPrice())).multiply(qty));
+            } else {
+                sum = sum.add(nz(r.getRealizedProfit()));
             }
-            BigDecimal qty = BigDecimal.valueOf(Math.max(0, r.getQuantity()));
-            BigDecimal diff = TradeRecord.ACTION_BUY.equals(r.getAction())
-                    ? now.subtract(nz(r.getPrice()))
-                    : nz(r.getPrice()).subtract(now);
-            sum = sum.add(diff.multiply(qty));
         }
         return money(sum);
     }

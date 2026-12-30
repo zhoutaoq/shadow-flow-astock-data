@@ -842,6 +842,12 @@ a.acct-hold-item.acct-more:hover { background: var(--bg-tint); }
     height: 320px;
 }
 
+/* 持仓列表图形视图：与标的盈亏分布同一种 treemap，卡片内高度对齐 */
+.apos-chart {
+    width: 100%;
+    height: 320px;
+}
+
 .atrend-empty {
     display: flex;
     align-items: center;

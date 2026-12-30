@@ -6,6 +6,7 @@ import io.github.zhoutaoq.shadowflow.biz.account.AccountSummary;
 import io.github.zhoutaoq.shadowflow.biz.account.AccountTrendPoint;
 import io.github.zhoutaoq.shadowflow.biz.account.AccountTrendService;
 import io.github.zhoutaoq.shadowflow.biz.assets.AssetSettings;
+import io.github.zhoutaoq.shadowflow.biz.assets.AssetSnapshotService;
 import io.github.zhoutaoq.shadowflow.biz.assets.AssetStore;
 import io.github.zhoutaoq.shadowflow.biz.auth.AuthContext;
 import io.github.zhoutaoq.shadowflow.biz.model.ApiResponse;
@@ -52,11 +53,14 @@ public class AssetController {
     private final AssetStore store;
     private final AccountService accounts;
     private final AccountTrendService trends;
+    private final AssetSnapshotService snapshots;
 
-    public AssetController(AssetStore store, AccountService accounts, AccountTrendService trends) {
+    public AssetController(AssetStore store, AccountService accounts, AccountTrendService trends,
+                           AssetSnapshotService snapshots) {
         this.store = store;
         this.accounts = accounts;
         this.trends = trends;
+        this.snapshots = snapshots;
     }
 
     /** 资产总览：权益行（实时）+ 手工行（配置）+ 合计；顺手落一份当日手工项快照 */
@@ -82,10 +86,8 @@ public class AssetController {
                 weight(nz(equity.getTotalValue()), totalMv));
         equityRow.put("includeInPie", cfg.getEquityInPie() == null ? Boolean.TRUE : cfg.getEquityInPie());
         rows.add(equityRow);
-        Map<String, BigDecimal> todayValues = new LinkedHashMap<>();
         for (AssetSettings.AssetItem r : cfg.getItems()) {
             BigDecimal mv = nz(r.getMarketValue());
-            todayValues.put(r.getName(), mv);
             BigDecimal prevV = prev == null ? null : prev.get(r.getName());
             BigDecimal daily = prevV == null ? null : mv.subtract(prevV);
             Map<String, Object> manualRow = row(r.getName(), "manual", nz(r.getInitial()), mv,
@@ -94,11 +96,8 @@ public class AssetController {
             manualRow.put("includeInPie", r.getIncludeInPie() == null ? Boolean.TRUE : r.getIncludeInPie());
             rows.add(manualRow);
         }
-        // 每日盈亏的昨日基准取完再落当日快照：同一天的多次刷新只覆盖同一条。
-        // 权益行同样按天落（需求：盈亏每日记录落文件，明细页按天看的就是这份记录）
-        store.recordSnapshot(userId, todayValues);
-        store.recordEquitySnapshot(userId, new AssetSettings.EquitySnapshot(today,
-                nz(equity.getInitValue()), nz(equity.getTotalValue()), nz(equity.getTotalProfit())));
+        // 每日盈亏的昨日基准取完再落当日快照：同一天的多次刷新只覆盖同一条
+        snapshots.record(userId, today, equity, cfg);
 
         BigDecimal sumInitial = nz(equity.getInitValue());
         BigDecimal sumProfit = nz(equity.getTotalProfit());
@@ -119,9 +118,6 @@ public class AssetController {
         for (AssetSettings.LiabilityItem l : cfg.getLiabilities()) {
             totalDebt = totalDebt.add(liabilityDebt(l));
         }
-        // 合计行同样按天落盘（需求：合计保存每天的结果），明细与走势同权益行一个口径；
-        // 带上当日总负债，净资产按天明细与走势直接由此派生
-        store.recordTotalSnapshot(userId, new AssetSettings.TotalSnapshot(today, sumInitial, totalMv, sumProfit, totalDebt));
         List<Map<String, Object>> liabilityRows = new ArrayList<>();
         for (AssetSettings.LiabilityItem l : cfg.getLiabilities()) {
             BigDecimal debt = liabilityDebt(l);

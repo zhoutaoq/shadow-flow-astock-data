@@ -8,8 +8,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
@@ -235,6 +237,30 @@ public class AssetStore {
     /** 该用户配置的落盘路径（排查用） */
     public Path getFile(long userId) {
         return dataDir.file(FILE_PREFIX + userId + FILE_SUFFIX);
+    }
+
+    /** 已经有资产配置的用户：扫数据目录里的 assets-{userId}.json，没打开过资产页的不算 */
+    public List<Long> listUserIds() {
+        List<Long> out = new ArrayList<>();
+        Path dir = dataDir.root().resolve("assets");
+        if (!Files.isDirectory(dir)) {
+            return out;
+        }
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "assets-*.json")) {
+            for (Path p : files) {
+                String name = p.getFileName().toString();
+                String id = name.substring("assets-".length(), name.length() - FILE_SUFFIX.length());
+                try {
+                    out.add(Long.parseLong(id));
+                } catch (NumberFormatException ignore) {
+                    // 不是 assets-{数字}.json 的文件跳过
+                }
+            }
+        } catch (IOException e) {
+            log.warn("[assets] 扫描资产配置目录失败 {}：{}", dir, e.getMessage());
+        }
+        out.sort(Long::compareTo);
+        return out;
     }
 
     /* ---------------- 内部实现 ---------------- */

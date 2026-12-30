@@ -210,6 +210,12 @@ shadowflow:
     trend-cron: "0/10 * 9-15 * * MON-FRI"
     # 采样总开关：false 时不再产生新点，已有曲线仍可查看
     trend-enabled: true
+  # My assets: daily snapshot after market close (China equity + manual items + total).
+  assets:
+    # 15:10 after close: quotes are final, so the snapshot is the closing value.
+    snapshot-cron: "0 10 15 * * MON-FRI"
+    # Master switch: false disables the scheduled snapshot task.
+    snapshot-enabled: true
   # 注册埋点（v1.5.6 追加）：新用户注册成功后推一条通知，内容是注册时间 + 邮箱。
   # 走的是系统级「系统通知机器人」（v1.5.9 起在「系统配置」页维护，见下面的 watch.dingtalk.webhook），
   # 与用户反馈进同一个群，不需要另配机器人。这是平台消息，与用户自己的盯盘告警群无关。
