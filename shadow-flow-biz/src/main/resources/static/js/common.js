@@ -872,7 +872,8 @@ const del = (url) => api(url, {method: 'DELETE'});
  * 可用的链接，等配置到了再由 {@link repaintStockLinks} 就地改写成实际配置，
  * 不会出现「先渲染成纯文本、之后永远不带链接」。
  *
- * <p>三个占位符（后端模板里写的）：{code} 6 位代码、{market} 交易所前缀、
+ * <p>四个占位符（后端模板里写的）：{code} 6 位代码、{market} 交易所前缀、
+ * {kind} 路由类型（指数 index / 个股 stock，按 /api/stock-link 下发的指数代码表判断）、
  * {name} 名称。<b>{name} 替换时就地做 URL 编码</b>，模板里不用再套一层。
  */
 const STOCK_LINK = {
@@ -880,6 +881,8 @@ const STOCK_LINK = {
     defaultTarget: 'chart',
     /** 是否已从服务端拿到过配置；拿不到就一直用下面这份内置默认 */
     loaded: false,
+    /** 指数代码表：服务端 /api/stock-link 下发，用来决定百度这类平台走 /index/ 还是 /stock/ */
+    indexCodes: [],
     targets: [
         {
             key: 'chart', label: '本系统 K 线查看', shortLabel: '本系统',
@@ -887,7 +890,7 @@ const STOCK_LINK = {
         },
         {
             key: 'baidu', label: '百度股市通', shortLabel: '百度',
-            url: 'https://finance.baidu.com/stock/ab-{code}?name={name}', external: true, enabled: true
+            url: 'https://finance.baidu.com/{kind}/ab-{code}?name={name}', external: true, enabled: true
         },
         {
             key: 'xueqiu', label: '雪球', shortLabel: '雪球',
@@ -909,6 +912,7 @@ function loadStockLink() {
                     STOCK_LINK.enabled = d.enabled !== false;
                     STOCK_LINK.defaultTarget = d.defaultTarget || STOCK_LINK.defaultTarget;
                     STOCK_LINK.targets = d.targets;
+                    STOCK_LINK.indexCodes = d.indexCodes || [];
                 }
             } catch (e) {
                 // 拉不到就用内置默认：链接照旧可用，只是可能不是超管最后配的那一份
@@ -942,6 +946,18 @@ function stockMarketOf(code) {
     return 'SZ';
 }
 
+/** 证券类型路由：指数走 index（百度 /index/），其余走 stock（百度 /stock/） */
+function stockKindOf(code) {
+    const c = String(code == null ? '' : code).trim();
+    const list = STOCK_LINK.indexCodes || [];
+    for (let i = 0; i < list.length; i++) {
+        if (String(list[i]) === c) {
+            return 'index';
+        }
+    }
+    return 'stock';
+}
+
 /** 按模板拼出最终 URL；模板为空返回空串（调用方据此退化成纯文本） */
 function stockUrlOf(target, code, name) {
     if (!target || !target.url) {
@@ -952,6 +968,7 @@ function stockUrlOf(target, code, name) {
     return String(target.url)
         .replace(/\{code\}/g, encodeURIComponent(c))
         .replace(/\{market\}/g, stockMarketOf(c))
+        .replace(/\{kind\}/g, stockKindOf(c))
         .replace(/\{name\}/g, encodeURIComponent(n));
 }
 

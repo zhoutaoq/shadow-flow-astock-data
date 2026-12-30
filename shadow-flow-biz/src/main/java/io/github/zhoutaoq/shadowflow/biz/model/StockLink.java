@@ -31,6 +31,13 @@ public class StockLink {
      * 浏览器里不受影响 —— 页面本来就有「当前站点」这个概念。
      */
     private String siteBaseUrl = "";
+    /**
+     * 指数代码表：前端据此把百度这类分路径平台的 {kind} 占位符拼成 index，其余按 stock。
+     *
+     * <p>与后端 {@code StockLinkService} 读的 resources/index-codes.txt 是同一份数据，
+     * 由服务端下发避免前后端各维护一份。
+     */
+    private List<String> indexCodes = new ArrayList<>();
     private List<Target> targets = new ArrayList<>();
 
     public boolean isEnabled() {
@@ -55,6 +62,14 @@ public class StockLink {
 
     public void setSiteBaseUrl(String siteBaseUrl) {
         this.siteBaseUrl = siteBaseUrl;
+    }
+
+    public List<String> getIndexCodes() {
+        return indexCodes;
+    }
+
+    public void setIndexCodes(List<String> indexCodes) {
+        this.indexCodes = indexCodes;
     }
 
     public List<Target> getTargets() {

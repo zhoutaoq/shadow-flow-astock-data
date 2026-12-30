@@ -144,7 +144,7 @@ app:
   # 这里只放「URL 怎么拼」——平台换域名/改路径改这段即可；
   # 「启用哪几个、默认点名称跳到哪」由超管在「系统配置」页维护，
   # 落在系统级配置行（shadowflow_sys_config 场景 stock-link），改完即生效不用重启。
-  # 占位符：{code} 6位代码 / {market} 交易所前缀 SH|SZ|BJ / {name} 名称（自带 URL 编码）
+  # 占位符：{code} 6位代码 / {market} 交易所前缀 SH|SZ|BJ / {kind} 路由类型 stock|index / {name} 名称（自带 URL 编码）
   # ============================================================
   stock-link:
     enabled: true
@@ -161,11 +161,11 @@ app:
         short-label: 本系统
         url-template: /pages/chart.html?code={code}
         external: false
-      # 百度股市通：ab- 后跟 6 位代码，name 只用于展示（名称缺失时后端会补代码）
+      # 百度股市通：个股走 /stock/，指数走 /index/，由 {kind} 按指数代码表切换（都带 ab- 前缀）
       - key: baidu
         label: 百度股市通
         short-label: 百度
-        url-template: https://finance.baidu.com/stock/ab-{code}?name={name}
+        url-template: https://finance.baidu.com/{kind}/ab-{code}?name={name}
         external: true
       # 雪球：路径是「市场前缀 + 代码」，市场由代码前缀推导（6/9 → SH，4/8 → BJ，其余 SZ）
       - key: xueqiu

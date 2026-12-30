@@ -8,9 +8,14 @@ import io.github.zhoutaoq.shadowflow.biz.repo.SysConfigRepository;
 import io.github.zhoutaoq.shadowflow.biz.support.SiteBase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,6 +45,10 @@ public class StockLinkService {
     private static final String KEY_DEFAULT = "defaultTarget";
     private static final String KEY_DISABLED = "disabledTargets";
     private static final String REMARK = "股票名称跳转目标";
+
+    /** 指数代码表（resources/index-codes.txt）：个股/指数分路径的平台按它选路由 */
+    private static final String INDEX_CODES_RESOURCE = "index-codes.txt";
+    private static volatile Set<String> INDEX_CODES;
 
     private final StockLinkProperties props;
     private final SysConfigRepository configs;
@@ -72,6 +81,7 @@ public class StockLinkService {
             wantDefault = trim(props.getDefaultTarget());
         }
         StockLink out = assemble(enabled, wantDefault, disabled);
+        out.setIndexCodes(new ArrayList<>(indexCodes()));
         String raw = trim(configs.get(SITE_SCENE, SITE_KEY));
         out.setSiteBaseUrl(StringUtils.hasText(raw) ? raw : ymlSiteBase());
         return out;
@@ -129,6 +139,7 @@ public class StockLinkService {
         }
 
         StockLink resolved = assemble(enabled, wantDefault, disabled);
+        resolved.setIndexCodes(new ArrayList<>(indexCodes()));
         if (enabled && !resolved.isEnabled()) {
             throw new IllegalArgumentException("至少启用一个跳转目标");
         }
@@ -228,6 +239,38 @@ public class StockLinkService {
         return "SZ";
     }
 
+    /** 是否是指数代码（在 resources/index-codes.txt 里）；查不到按个股算 */
+    public static boolean isIndexCode(String code) {
+        return code != null && indexCodes().contains(code.trim());
+    }
+
+    private static Set<String> indexCodes() {
+        Set<String> s = INDEX_CODES;
+        if (s != null) {
+            return s;
+        }
+        synchronized (StockLinkService.class) {
+            if (INDEX_CODES != null) {
+                return INDEX_CODES;
+            }
+            Set<String> loaded = new LinkedHashSet<>();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(
+                    new ClassPathResource(INDEX_CODES_RESOURCE).getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    String c = line.trim();
+                    if (!c.isEmpty() && !c.startsWith("#")) {
+                        loaded.add(c);
+                    }
+                }
+            } catch (IOException e) {
+                log.warn("[stock-link] 指数代码表读取失败，指数将按个股路径拼接：{}", e.getMessage());
+            }
+            INDEX_CODES = loaded;
+            return INDEX_CODES;
+        }
+    }
+
     /**
      * 整卡跳转用的<b>唯一地址</b>：与 PC 页面点标的跳的是同一个源 ——
      * 系统配置页选的默认目标（{@code defaultTarget}）就是这里的结果。
@@ -298,6 +341,7 @@ public class StockLinkService {
             String u = tpl
                     .replace("{code}", urlencode(code))
                     .replace("{market}", marketOf(code))
+                    .replace("{kind}", isIndexCode(code) ? "index" : "stock")
                     .replace("{name}", urlencode(name));
             if (u.startsWith("http://") || u.startsWith("https://")) {
                 return u;

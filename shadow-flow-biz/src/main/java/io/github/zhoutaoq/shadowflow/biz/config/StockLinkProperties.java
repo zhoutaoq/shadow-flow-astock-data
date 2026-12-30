@@ -22,6 +22,7 @@ import java.util.List;
  * <ul>
  *   <li>{@code {code}} —— 6 位代码原文，如 {@code 600410}；</li>
  *   <li>{@code {market}} —— 交易所前缀 {@code SH} / {@code SZ}；</li>
+ *   <li>{@code {kind}} —— 证券类型路由 {@code stock} / {@code index}（按指数代码表判断，百度这类个股与指数分路径的平台用）；</li>
  *   <li>{@code {name}} —— 股票名称，<b>占位符自带 URL 编码</b>，直接替换即可。</li>
  * </ul>
  */
