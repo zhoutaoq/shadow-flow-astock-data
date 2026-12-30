@@ -195,18 +195,22 @@ public class AssetStore {
      * 那一天的每日盈亏显示 —，是如实而不是缺陷。
      */
     public synchronized void recordSnapshot(long userId, Map<String, BigDecimal> values) {
-        if (values == null || values.isEmpty()) {
+        recordSnapshot(userId, TradeSessions.nowCn().format(YMD), values);
+    }
+
+    /** 落一份指定日期的手工项市值快照（同日覆盖）：给补数用，正常访问只落今天 */
+    public synchronized void recordSnapshot(long userId, String date, Map<String, BigDecimal> values) {
+        if (values == null || values.isEmpty() || date == null) {
             return;
         }
         AssetSettings s = get(userId);
-        String today = TradeSessions.nowCn().format(YMD);
         List<AssetSettings.DaySnapshot> snaps = new ArrayList<>();
         for (AssetSettings.DaySnapshot old : s.getSnapshots()) {
-            if (old.getDate() != null && !today.equals(old.getDate())) {
+            if (old.getDate() != null && !date.equals(old.getDate())) {
                 snaps.add(old);
             }
         }
-        snaps.add(new AssetSettings.DaySnapshot(today, new LinkedHashMap<>(values)));
+        snaps.add(new AssetSettings.DaySnapshot(date, new LinkedHashMap<>(values)));
         snaps.sort(Comparator.comparing(AssetSettings.DaySnapshot::getDate));
         while (snaps.size() > SNAPSHOT_DAYS) {
             snaps.remove(0);

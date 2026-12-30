@@ -1,13 +1,17 @@
 package io.github.zhoutaoq.shadowflow.biz.web;
 
+import io.github.zhoutaoq.shadowflow.biz.account.Account;
 import io.github.zhoutaoq.shadowflow.biz.account.AccountService;
 import io.github.zhoutaoq.shadowflow.biz.account.AccountSummary;
+import io.github.zhoutaoq.shadowflow.biz.account.AccountTrendPoint;
+import io.github.zhoutaoq.shadowflow.biz.account.AccountTrendService;
 import io.github.zhoutaoq.shadowflow.biz.assets.AssetSettings;
 import io.github.zhoutaoq.shadowflow.biz.assets.AssetStore;
 import io.github.zhoutaoq.shadowflow.biz.auth.AuthContext;
 import io.github.zhoutaoq.shadowflow.biz.model.ApiResponse;
 import io.github.zhoutaoq.shadowflow.biz.watch.TradeSessions;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -15,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -46,10 +51,12 @@ public class AssetController {
 
     private final AssetStore store;
     private final AccountService accounts;
+    private final AccountTrendService trends;
 
-    public AssetController(AssetStore store, AccountService accounts) {
+    public AssetController(AssetStore store, AccountService accounts, AccountTrendService trends) {
         this.store = store;
         this.accounts = accounts;
+        this.trends = trends;
     }
 
     /** 资产总览：权益行（实时）+ 手工行（配置）+ 合计；顺手落一份当日手工项快照 */
@@ -238,6 +245,55 @@ public class AssetController {
         return ApiResponse.ok(rows);
     }
 
+    /**
+     * 补某一天的资产快照：权益行取该日各账户走势最后一个点合计（收盘值），
+     * 手工项与负债取当前配置，合计行由两者相加派生。只补今天之前的日期，
+     * 页面没被访问的那天靠这个把快照补回来。
+     */
+    @PostMapping("/backfill")
+    public ApiResponse<Map<String, Object>> backfill(@RequestParam("date") String date) {
+        requireVipOrAdmin();
+        long userId = requireUserId();
+        String day = parseBackfillDate(date);
+        BigDecimal equityInit = BigDecimal.ZERO;
+        BigDecimal equityValue = BigDecimal.ZERO;
+        for (Account a : accounts.listAccounts(userId)) {
+            equityInit = equityInit.add(nz(a.getInitValue()));
+            List<AccountTrendPoint> points = trends.series(userId, a.getId(), day);
+            equityValue = equityValue.add(points.isEmpty()
+                    ? nz(a.getCash()) : nz(points.get(points.size() - 1).getTotalValue()));
+        }
+        if (equityValue.signum() <= 0) {
+            throw new IllegalArgumentException("该日没有账户走势数据，补不了");
+        }
+        AssetSettings cfg = store.snapshot(userId);
+        Map<String, BigDecimal> values = new LinkedHashMap<>();
+        BigDecimal manualInit = BigDecimal.ZERO;
+        BigDecimal manualValue = BigDecimal.ZERO;
+        for (AssetSettings.AssetItem r : cfg.getItems()) {
+            BigDecimal mv = nz(r.getMarketValue());
+            values.put(r.getName(), mv);
+            manualInit = manualInit.add(nz(r.getInitial()));
+            manualValue = manualValue.add(mv);
+        }
+        BigDecimal debt = BigDecimal.ZERO;
+        for (AssetSettings.LiabilityItem l : cfg.getLiabilities()) {
+            debt = debt.add(liabilityDebt(l));
+        }
+        store.recordSnapshot(userId, day, values);
+        store.recordEquitySnapshot(userId, new AssetSettings.EquitySnapshot(day, equityInit, equityValue,
+                equityValue.subtract(equityInit)));
+        BigDecimal totalInit = equityInit.add(manualInit);
+        BigDecimal totalValue = equityValue.add(manualValue);
+        store.recordTotalSnapshot(userId, new AssetSettings.TotalSnapshot(day, totalInit, totalValue,
+                totalValue.subtract(totalInit), debt));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("date", day);
+        data.put("equityValue", equityValue);
+        data.put("totalValue", totalValue);
+        return ApiResponse.ok(data, "已补齐 " + day + " 的快照");
+    }
+
     /* ---------------- 组装与工具 ---------------- */
 
     /** 按天明细的一行：字段名 date 对应页面按日期聚合，不沿用总览行的 name */
@@ -323,6 +379,21 @@ public class AssetController {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** 补数日期：只认今天之前的 yyyy-MM-dd */
+    private static String parseBackfillDate(String raw) {
+        String day = raw == null ? "" : raw.trim();
+        LocalDate d;
+        try {
+            d = LocalDate.parse(day, YMD);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("补数日期请按 2026-12-29 这样的日期填写");
+        }
+        if (!d.isBefore(TradeSessions.nowCn().toLocalDate())) {
+            throw new IllegalArgumentException("只能补今天之前的日期");
+        }
+        return day;
     }
 
     private static long requireUserId() {
