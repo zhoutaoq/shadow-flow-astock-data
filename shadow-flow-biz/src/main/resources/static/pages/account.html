@@ -8,7 +8,7 @@
     <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
     <title>我的账户</title>
     <link rel="stylesheet" href="/css/common.css?v=20261225e">
-    <link rel="stylesheet" href="/css/account.css?v=20261230a">
+    <link rel="stylesheet" href="/css/account.css?v=20261230b">
 </head>
 <body>
 <header class="topbar">
@@ -137,10 +137,8 @@
                             <tr>
                                 <th>标的</th>
                                 <th>现价</th>
-                                <th>持仓数量</th>
-                                <th>可用数量</th>
-                                <th>成本市值</th>
-                                <th>当前市值</th>
+                                <th>持仓/可用</th>
+                                <th>成本/市值</th>
                                 <th>当日收益</th>
                                 <th class="ops">操作</th>
                             </tr>
@@ -702,7 +700,7 @@
     function renderPositions(rows) {
         const body = document.getElementById('posBody');
         if (!rows.length) {
-            body.innerHTML = '<tr><td class="empty" colspan="8">这本账户还没有持仓</td></tr>';
+            body.innerHTML = '<tr><td class="empty" colspan="6">这本账户还没有持仓</td></tr>';
             return;
         }
         body.innerHTML = rows.map(p => {
@@ -719,9 +717,11 @@
                 + priceBadge(p)
                 // 港股 5 位代码：金额是港元，按 1:1 计入人民币合计，标一下别让人误会
                 + (String(p.code || '').length === 5 ? '<span class="abadge">港元</span>' : '')
-                + (p.dayBuyQty > 0 ? '<span class="abadge abadge-day">当日买入 ' + fmtNum(p.dayBuyQty, 0) + ' 股</span>' : '')
                 + '</div>'
                 + '<div class="pm-sub">建仓日 ' + (p.openDate ? esc(p.openDate) : '—') + '</div>'
+                + (p.dayBuyQty > 0
+                    ? '<div class="pm-sub"><span class="abadge abadge-day pm-day">当日买入 ' + fmtNum(p.dayBuyQty, 0) + ' 股</span></div>'
+                    : '')
                 + '</div>'
                 + '<div class="pm-r">'
                 + '<div class="pm-row"><span class="pm-k">成本价</span><span class="pm-cost">' + costWithPrev(p) + '</span></div>'
@@ -730,13 +730,14 @@
                 + '</div>'
                 + '</div></td>'
                 + '<td>' + money(p.price) + dayChangeTag(p) + quoteTimeTag(p) + '</td>'
-                + '<td>' + fmtNum(p.quantity, 0) + '</td>'
-                + '<td' + (usable <= 0 ? ' class="adim"' : '') + '>' + fmtNum(usable, 0) + '</td>'
-                + '<td>' + money(p.costValue) + '</td>'
-                + '<td>' + money(p.marketValue) + '</td>'
+                + '<td class="apair-num">' + fmtNum(p.quantity, 0)
+                + '<span class="adim"> / </span>' + fmtNum(usable, 0) + '</td>'
+                + '<td class="apair-num">' + money(p.costValue)
+                + '<span class="adim"> / </span>' + money(p.marketValue) + '</td>'
                 + '<td class="' + dayDir + '">' + moneySigned(p.dayProfit)
                 + '<br><small>' + (p.dayProfitPercent == null ? '—' : pctSigned(p.dayProfitPercent)) + '</small>'
-                + '<br><small class="adim">基准 ' + esc(p.dayBasis || '—') + '</small></td>'
+                + (p.dayBasis === '当日买入均价'
+                    ? '<br><small class="adim">基准 ' + esc(p.dayBasis) + '</small>' : '') + '</td>'
                 + '<td class="ops"><span class="arow-act">'
                 + '<button class="btn-ghost btn-sm" onclick="openPositionModal(' + p.id + ')">改</button>'
                 + '<button class="btn-ghost btn-sm" onclick="removePosition(' + p.id + ')">删</button>'
