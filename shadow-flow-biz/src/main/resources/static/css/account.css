@@ -265,35 +265,36 @@
 table.atable {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--fs-13);
+    font-size: 15px;
     font-variant-numeric: tabular-nums;
 }
 
 table.atable th {
-    padding: 9px 10px;
+    padding: 11px 12px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-tint);
     color: var(--text-dim);
-    font-size: var(--fs-12);
+    font-size: 13px;
     font-weight: 500;
     letter-spacing: .2px;
     text-align: right;
     white-space: nowrap;
 }
 
-table.atable th:first-child,
-table.atable th:nth-child(2) { text-align: left; }
+table.atable th:first-child { text-align: left; }
 
 table.atable td {
-    padding: 10px;
+    padding: 12px;
     border-bottom: 1px solid var(--border-soft);
     text-align: right;
     white-space: nowrap;
+    vertical-align: middle;
     color: var(--text);
 }
 
-table.atable td:first-child,
-table.atable td:nth-child(2) { text-align: left; }
+table.atable td:first-child { text-align: left; }
+
+table.atable td small { font-size: 13px; }
 
 table.atable tbody tr:hover { background: var(--bg-row-hover); }
 
@@ -302,10 +303,75 @@ table.atable tbody tr:last-child td { border-bottom: none; }
 .atable .code {
     font-family: var(--font-mono);
     color: var(--text-dim);
-    font-size: var(--fs-12);
+    font-size: 13px;
 }
 
-.atable .name { color: var(--text-strong); }
+.atable .name {
+    color: var(--text-strong);
+    font-size: 17px;
+    font-weight: 600;
+}
+
+/* 持仓表合并列「标的」：左侧名称 + 建仓日，右侧成本价 + 总盈亏比例 */
+table.atable td.pos-main { padding-top: 10px; padding-bottom: 10px; }
+
+.pos-main .pm {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    min-width: 320px;
+}
+
+.pm-l {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pm-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.pm-sub {
+    color: var(--text-dim);
+    font-size: 13px;
+}
+
+.pm-r {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+
+.pm-row {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    font-size: 14px;
+}
+
+.pm-k {
+    color: var(--text-dim);
+    font-size: 12px;
+}
+
+.pm-cost { font-weight: 500; }
+
+.pm-pct { font-size: 16px; font-weight: 600; }
+
+.pm-amt { font-size: 14px; }
+
+.pm-r.up .pm-pct, .pm-r.up .pm-amt { color: var(--up); }
+.pm-r.down .pm-pct, .pm-r.down .pm-amt { color: var(--down); }
+
+.pm-r .adim { font-size: 12px; }
 
 .atable .up { color: var(--up); }
 .atable .down { color: var(--down); }
@@ -314,7 +380,7 @@ table.atable tbody tr:last-child td { border-bottom: none; }
     padding: var(--sp-6) 0;
     text-align: center;
     color: var(--text-dim);
-    font-size: var(--fs-13);
+    font-size: 14px;
 }
 
 /* 名称单元格里的「兜底」标记：该行没取到行情，现价用的成本价 */
@@ -326,7 +392,7 @@ table.atable tbody tr:last-child td { border-bottom: none; }
     border-radius: var(--r-sm);
     background: var(--chip-bg, var(--bg-tint));
     color: var(--text-dim);
-    font-size: var(--fs-11);
+    font-size: 12px;
     vertical-align: middle;
 }
 
@@ -841,4 +907,14 @@ a.acct-hold-item.acct-more:hover { background: var(--bg-tint); }
     /* 走势卡头：日期控件占满、按钮跟在后面，别挤成一条缝 */
     .acard-acts > .atrend-date { flex: 1 1 auto; width: auto; min-width: 0; }
     .atrend, .atrend-empty { height: 220px; }
+
+    /* 持仓表卡片化：合并列「标的」不需要左侧列名，整块直接铺满卡片顶部 */
+    table.atable.grid-tagged tbody td.pos-main {
+        display: block;
+        text-align: left;
+        padding: 3px 0 9px;
+    }
+    table.atable.grid-tagged tbody td.pos-main::before { content: none; }
+    .pos-main .pm { min-width: 0; flex-direction: column; align-items: stretch; gap: 6px; }
+    .pm-r { align-items: flex-start; }
 }
